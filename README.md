@@ -2,7 +2,7 @@
 
 A first officer for your coding crew. Number One follows your conversations with Claude Code and Codex agents and speaks up when something might slip past you: agents contradicting each other, a question left unanswered, a settled decision being reopened, or a simpler way to the goal. Otherwise Number One stays quiet.
 
-Number One is a Claude Code session guided by the example [CLAUDE.md](CLAUDE.md). `crew.py` does the listening: the script wakes your first officer each time an agent finishes a reply, and skips the progress chatter while helpers run. On an X11 desktop, `crew.py` can also pop up a button with the agent's name; click the button to jump to that agent's window.
+Number One is a Claude Code session guided by the example [CLAUDE.md](CLAUDE.md). `crew.py` does the listening: the script wakes your first officer each time an agent finishes a reply, and skips the progress chatter while helpers run. On an X11 desktop, `crew.py` also pops up a small button with the agent's name whenever any watched agent finishes a reply, including Number One (a "(quiet)" reply doesn't pop up). Click the button to jump to that agent's window, so you know who answered without checking every terminal.
 
 The watcher follows existing Claude Code and Codex CLI sessions. The script doesn't start agents, send them prompts, or change their transcripts.
 
