@@ -2,7 +2,7 @@
 
 A first officer for your coding crew. Number One follows your conversations with Claude Code and Codex agents and speaks up when something might slip past you: agents contradicting each other, a question left unanswered, a settled decision being reopened, or a simpler way to the goal. Otherwise Number One stays quiet.
 
-Number One is a Claude Code session guided by the example [CLAUDE.md](CLAUDE.md). `crew.py` does the listening: the script wakes your first officer each time an agent finishes a reply, and skips the progress chatter while helpers run. On an X11 desktop, `crew.py` also pops up a small button with the agent's name whenever any watched agent finishes a reply, including Number One (a "(quiet)" reply doesn't pop up). Click the button to jump to that agent's window, so you know who answered without checking every terminal.
+Number One is a Claude Code session guided by the example [CLAUDE.md](CLAUDE.md). `crew.py` does the listening: the script wakes your first officer each time an agent finishes a reply, and skips the progress chatter while helpers run. On an X11 desktop, `crew.py` also pops up a small button with the agent's name whenever any watched agent finishes a reply, including Number One (a "(quiet)" reply doesn't pop up). Click the name to jump to that agent's window, or ✕ to dismiss it.
 
 The watcher follows existing Claude Code and Codex CLI sessions. The script doesn't start agents, send them prompts, or change their transcripts.
 
@@ -17,7 +17,7 @@ The watcher's output includes your messages, so Number One reads both sides of e
 
 ## When Number One wakes
 
-Codex marks each finished turn, so every Codex reply wakes Number One. A Claude agent can also stop talking while waiting for helpers. The watcher uses recorded task IDs to hold those interim replies; a direct answer to a new question from you still comes through while earlier helpers run. Detached work that the Claude agent doesn't track stays invisible to the watcher.
+Codex marks each finished turn, so every Codex reply wakes Number One. A Claude agent that hands work to helper agents first writes a short reply, such as "Started three reviewers", then goes idle until the helpers report back. That reply looks finished but isn't, so the watcher holds it and wakes Number One once the helpers are done and the Claude agent gives the real answer. If you ask the Claude agent something in the meantime, the answer still comes through right away. The watcher only knows about helpers and background jobs started through Claude Code's own tools.
 
 On an X11 desktop, the name buttons use `xdotool` and Python GTK 3 bindings. Match each agent's window title to the agent's name in your roster; `colors` in the roster sets each name's popup dot. Terminal output works without either dependency.
 
