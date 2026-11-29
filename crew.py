@@ -300,7 +300,7 @@ def main():
         return popup_wait(sys.argv[2])
     peek = '--peek' in sys.argv  # show without advancing state
     once = '--once' in sys.argv  # block until one agent final, print, exit: background Bash, no expiry beat
-    watch = '--watch' in sys.argv or once  # stream forever for Monitor; each agent final is one event (heartbeat)
+    watch = '--watch' in sys.argv or once  # --watch: stream forever in a terminal for a person to read
     chars = int(next((a.split('=')[1] for a in sys.argv if a.startswith('--chars=')), 0))  # 0 = full
     try:
         state = json.load(open(STATE))
@@ -315,9 +315,9 @@ def main():
             save(state)
         if not watch or found and once:  # --once exits too, so print any held user messages
             print('\n'.join(held), end='', flush=True)
-        if found and watch:  # rides along every heartbeat so it survives compaction
+        if found and once:  # rides along every heartbeat so it survives compaction
             print('[First officer: reply to the user only if you have input; otherwise reply exactly: (quiet). '
-                  + ('Relaunch crew.py --once in background.]' if once else 'Re-arm Monitor on expiry.]'), flush=True)
+                  'Relaunch crew.py --once in background.]', flush=True)
         if not watch or found and once:
             break
         time.sleep(5)  # ponytail: stat polling, stdlib only; inotify if 5s latency ever matters
