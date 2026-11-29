@@ -10,7 +10,7 @@ The watcher follows existing Claude Code and Codex CLI sessions. It doesn't star
 
 1. Clone this repository on the machine where the agents run. The watcher needs Python 3.8+; no pip install is needed.
 2. Copy `roster.example.json` to `roster.json`. Give each session a name and replace its example path with the path to its actual transcript, relative to your home directory. Claude Code transcripts are under `~/.claude/projects/`; Codex CLI rollouts are under `~/.codex/sessions/`. If a pattern matches several files, the newest one wins. Pick a specific session, not an entire project. Leave the first officer's own session out so it won't wake itself.
-3. Run `python3 crew.py --peek` in the clone. On first use it shows at most the latest eligible message per session, not the whole conversation. If a path is wrong, it tells you which one.
+3. Run `python3 crew.py --peek` before starting the watcher. Fix any "no transcript found" messages now; otherwise it can wait indefinitely for a session it can't see. This check doesn't advance the reading position.
 4. Start Claude Code in the clone and ask: **“Watch the crew.”** Claude runs the watcher in the background. A final reply wakes it; the instructions decide whether it speaks. To watch the output yourself instead, use `python3 crew.py --watch`. Use one watcher per clone: they share a reading position.
 
 The watcher's output includes your messages for context. Only follow conversations you're comfortable sharing with the assistant reading that output. The watcher itself makes no network calls. Its local roster, reading position, held replies, and notification log are excluded from Git.

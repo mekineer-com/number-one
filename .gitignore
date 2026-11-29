@@ -1,4 +1,5 @@
 state.json
+state.json.tmp
 .pop-*.lock
 __pycache__/
 .pytest_cache/
