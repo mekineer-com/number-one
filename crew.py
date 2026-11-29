@@ -13,6 +13,7 @@ HOME = os.path.expanduser('~')
 # Loaded from the local roster when the watcher starts.
 ROSTER = {}
 SELF = "Number One"
+USER = "You"  # labels your messages; set "user" in roster.json to your name
 COLORS = {}
 
 
@@ -276,7 +277,7 @@ def check(state, chars, missing, popups=False, held=None):
             if name == SELF:
                 continue
             cut = f'\n[... {len(text) - chars} more chars]' if 0 < chars < len(text) else ''
-            who = f'You → {name}' if from_user else name
+            who = f'{USER} → {name}' if from_user else name
             held.append(f'## {who} @ {ts}\n{text[:chars or None]}{cut}\n')
             if not from_user:
                 print('\n'.join(held), flush=True)
@@ -330,5 +331,6 @@ if __name__ == '__main__':
         sys.exit("Copy roster.example.json to roster.json and choose the sessions to watch.")
     ROSTER = config['sessions']
     SELF = config.get('advisor', SELF)
+    USER = config.get('user', USER)
     COLORS = config.get('colors', {})
     main()

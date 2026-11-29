@@ -1,5 +1,6 @@
 {
   "advisor": "Number One",
+  "user": "Sam",
   "sessions": {
     "Reviewer": ["claude", ".claude/projects/-home-example-project/REVIEW-SESSION-ID.jsonl"],
     "Builder": ["codex", ".codex/sessions/*/*/*/rollout-*-BUILD-SESSION-ID.jsonl"]

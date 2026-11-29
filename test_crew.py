@@ -87,7 +87,7 @@ import contextlib, io, crew
 # Pills start one pill plus 8px above the bottom edge, then stack upward past taken slots
 assert crew.slot(1000, 24, set()) == 1000 - 24 - 8 - 24 - 4 == 940
 assert crew.slot(1000, 24, {940}) == 912
-crew.HOME, crew.ROSTER = d, {'A': ('codex', 'h.jsonl')}
+crew.HOME, crew.ROSTER, crew.USER = d, {'A': ('codex', 'h.jsonl')}, 'Sam'  # the user's own name labels their lines
 h = os.path.join(d, 'h.jsonl')
 w(h, [codex('a', 'old')], 'w')
 state, held = {}, []
@@ -101,7 +101,7 @@ assert out.getvalue() == '' and len(held) == 1
 w(h, [codex('c', 'hello')])
 with contextlib.redirect_stdout(out):
     assert crew.check(state, 0, set(), held=held) is True
-assert out.getvalue().index('You → A') < out.getvalue().index('## A @ c') and not held
+assert out.getvalue().index('Sam → A') < out.getvalue().index('## A @ c') and not held
 # SendMessage resuming a stopped seat holds interim finals like a launch
 resume = {'type': 'user', 'timestamp': 'x1', 'toolUseResult': {'resumedAgentId': 'demo-resumed'}, 'message': {'content': [
     {'type': 'tool_result', 'tool_use_id': 'R1', 'content': [{'type': 'text',
