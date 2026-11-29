@@ -1,0 +1,6 @@
+state.json
+.pop-*.lock
+__pycache__/
+.pytest_cache/
+roster.json
+notify.log
