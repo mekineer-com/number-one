@@ -53,6 +53,15 @@ def append(path, number, author, text):
         log.write(f"#{number} {author}: {text}\n".encode("utf-8"))
 
 
+def claude_reply_ready(chat, event):
+    pending = {task["id"] for task in event.get("background_tasks") or ()}
+    previous = chat.get("pending", ())
+    chat["pending"] = sorted(pending)
+    human = chat.pop("human_prompt_id", None)
+    return not pending or (human is not None and human == event.get("prompt_id")
+                           and pending.issubset(previous))
+
+
 def hook(provider, event):
     kind = event.get("hook_event_name")
     if kind not in ("UserPromptSubmit", "Stop"):
@@ -68,7 +77,7 @@ def hook(provider, event):
     ):
         return
     text = " ".join(text.strip().splitlines())
-    if not text or not STATE.is_file():
+    if not STATE.is_file() or (not text and (prompt or provider != "claude")):
         return
 
     with locked_state() as state:
@@ -77,7 +86,13 @@ def hook(provider, event):
                 break
         else:
             return
-        if not prompt and chat["advisor"] and text == "(quiet)":
+        if provider == "claude" and not chat["advisor"]:
+            if prompt:
+                chat["human_prompt_id"] = event.get("prompt_id")
+            elif not claude_reply_ready(chat, event) or not text:
+                save(state)
+                return
+        if not text or (not prompt and chat["advisor"] and text == "(quiet)"):
             return
 
         root = chat["project"]
@@ -145,13 +160,13 @@ def enroll(root, names):
         last = max(state["last"].get(str(root), 0),
                    max((n for n, _ in entries(root / "CHAT.md")), default=0))
         for name, chat in chats.items():
-            announced = last
+            binding = dict(chat, announced=last)
             for old_name, old in list(state["chats"].items()):
                 if (chat["provider"], chat["session"]) == (old["provider"], old["session"]):
                     if old["project"] == chat["project"]:
-                        announced = old["announced"]
+                        binding = {**old, **chat}
                     del state["chats"][old_name]
-            state["chats"][name] = dict(chat, announced=announced)
+            state["chats"][name] = binding
         state["last"][str(root)] = last
         save(state)
     for name, chat in chats.items():

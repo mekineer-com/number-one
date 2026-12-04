@@ -33,7 +33,8 @@ An enrolled chat adds future prompts and final replies to the project's
 next prompt the agent gets only new message numbers and authors, excluding
 its own replies. The advisor contributes to `CHAT.md` but receives no references,
 since the watcher already supplies its context. Background task notices
-and the advisor's `(quiet)` aren't shared.
+and the advisor's `(quiet)` aren't shared. Other Claude chats skip progress
+updates during background work; direct replies to follow-up messages still count.
 Enrollment pins the current roster session, even when its path is a wildcard.
 Re-enroll a name to follow a new session or switch its project. Wait for the
 current reply to finish before switching. Leave before taking a chat private.

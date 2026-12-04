@@ -77,8 +77,8 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(re.findall(r"#\d+", context), re.findall(r"#\d+", refs))
         self.assertNotIn("BODY:", context)
 
-    def stop(self, name, text):
-        self.assertEqual(self.hook(name, "Stop", last_assistant_message=text), "")
+    def stop(self, name, text, **data):
+        self.assertEqual(self.hook(name, "Stop", last_assistant_message=text, **data), "")
 
     def test_pinned_wildcard_and_heartbeat_keep_unread_refs(self):
         advisor_dir = self.root / ".claude/projects/Advisor"
@@ -149,6 +149,23 @@ class ChatTest(unittest.TestCase):
         self.prompt("Builder", "BODY: real prompt", "#1 Observer")
         self.assertEqual(chat.read_text(),
                          "#1 Observer: BODY: update\n\n#2 Marcos \u2192 Builder: BODY: real prompt\n")
+
+    def test_claude_holds_progress_but_keeps_direct_and_final_replies(self):
+        chat = self.enroll("alpha", "Observer")
+        jobs = [{"id": "reviewer", "type": "subagent", "status": "running"}]
+        self.hook("Observer", "UserPromptSubmit", prompt_id="review", prompt="Review it.")
+        self.stop("Observer", "Started the review.", prompt_id="review", background_tasks=jobs)
+        self.hook("Observer", "UserPromptSubmit", prompt_id="follow-up", prompt="What did I send?")
+        self.stop("Observer", "The new build.", prompt_id="follow-up", background_tasks=jobs)
+        self.hook("Observer", "UserPromptSubmit", prompt_id="heartbeat", prompt=HEARTBEAT)
+        self.stop("Observer", "Still waiting.", prompt_id="heartbeat", background_tasks=jobs)
+        self.stop("Observer", "Review finished.", prompt_id="result", background_tasks=[])
+        self.assertEqual([line for line in chat.read_text().splitlines() if line], [
+            "#1 Marcos \u2192 Observer: Review it.",
+            "#2 Marcos \u2192 Observer: What did I send?",
+            "#3 Observer: The new build.",
+            "#4 Observer: Review finished.",
+        ])
 
 
 if __name__ == "__main__":
