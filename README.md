@@ -35,8 +35,8 @@ replies. The advisor contributes to `CHAT.md` but receives no references,
 since the watcher already supplies its context. Background task notices
 and the advisor's `(quiet)` aren't shared.
 Enrollment pins the current roster session, even when its path is a wildcard.
-Re-enroll a name to follow a new session or switch its project. Leave before
-taking a chat private.
+Re-enroll a name to follow a new session or switch its project. Wait for the
+current reply to finish before switching. Leave before taking a chat private.
 
 Edit the shared file in any text editor. Keep the message numbers intact.
 Archive it as `_archive/CHAT-*.md` after everyone has caught up: numbering
