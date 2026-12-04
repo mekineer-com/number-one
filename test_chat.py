@@ -104,7 +104,7 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(chat.read_text().splitlines(), ["#1 Marcos \u2192 Builder: BODY: first request"])
         self.prompt("Advisor", HEARTBEAT)
         self.stop("Advisor", "BODY: useful background reply")
-        human_prompt = "BODY: What does <task-notification> mean?"
+        human_prompt = "BODY: What does <task-notification>sample</task-notification> mean?"
         self.prompt("Advisor", human_prompt)
         self.assertTrue(chat.read_text().splitlines()[-1].endswith(f" Marcos \u2192 Advisor: {human_prompt}"))
         self.stop("Advisor", "BODY: direct answer")

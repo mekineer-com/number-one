@@ -62,7 +62,8 @@ def hook(provider, event):
     text = event.get("prompt" if prompt else "last_assistant_message") or ""
     if provider == "claude" and prompt and (
         text.lstrip().startswith("<agent-message ")
-        or ("<task-notification>" in text and "</task-notification>" in text)
+        or (re.match(r"\s*(?:<system-reminder>\s*)?<task-notification>", text)
+            and "</task-notification>" in text)
     ):
         return
     text = " ".join(text.strip().splitlines())
@@ -109,12 +110,14 @@ def keep_local(root):
         raise ValueError("Untrack CHAT.md before enrolling this project.")
     prefix, filename = result.stdout.splitlines()
     exclude = Path(filename)
-    rules = ["/" + prefix + name for name in ("CHAT.md", "_archive/CHAT*.md")]
+    rules = ["/" + glob.escape(prefix) + name for name in ("CHAT.md", "_archive/CHAT*.md")]
     existing = exclude.read_text().splitlines() if exclude.exists() else []
     missing = [rule for rule in rules if rule not in existing]
     if missing:
         with exclude.open("a") as f:
             f.write("\n" + "\n".join(missing) + "\n")
+    if git("check-ignore", "-q", "--", "CHAT.md").returncode:
+        raise ValueError("Git does not ignore CHAT.md. Check the project's ignore rules.")
 
 
 def enroll(root, names):
@@ -133,7 +136,7 @@ def enroll(root, names):
         if not session or provider not in ("codex", "claude"):
             raise ValueError(f"{name}: roster needs a specific Codex or Claude session ID")
         chats[name] = {"provider": provider, "session": session[1], "project": str(root),
-                       "user": roster["user"], "advisor": name == roster.get("advisor")}
+                       "user": roster["user"], "advisor": name == roster.get("advisor", "Number One")}
     if len({(chat["provider"], chat["session"]) for chat in chats.values()}) != len(chats):
         raise ValueError("Two roster names resolve to the same session.")
     keep_local(root)
