@@ -111,6 +111,9 @@ def hook(provider, event):
                 del chat["personal"]
             save(state)
             return
+        if not prompt and text.startswith("P:"):
+            save(state)
+            return
 
         root = chat["project"]
         if chat["advisor"]:

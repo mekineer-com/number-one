@@ -168,12 +168,14 @@ class ChatTest(unittest.TestCase):
         self.prompt("Builder", "P: BODY: personal question")
         self.stop("Builder", "BODY: personal answer")
         self.prompt("Builder", "BODY: back to work", "#1 Observer")
+        self.stop("Builder", "P: BODY: agent chose a personal reply")
 
         jobs = [{"id": "check", "type": "subagent", "status": "running"}]
         self.hook("Observer", "UserPromptSubmit", prompt_id="personal", prompt="P: BODY: private check")
         self.stop("Observer", "BODY: private progress", prompt_id="personal", background_tasks=jobs)
         self.stop("Observer", "BODY: private result", prompt_id="callback", background_tasks=[])
         self.prompt("Observer", "BODY: back to work", "#2 Marcos \u2192 Builder")
+        self.stop("Observer", "P: BODY: agent chose a personal reply")
         self.stop("Observer", "BODY: shared again")
         self.assertEqual([line for line in chat.read_text().splitlines() if line], [
             "#1 Observer: BODY: earlier update",
