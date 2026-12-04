@@ -36,7 +36,7 @@ def save(state):
 
 def entries(path):
     try:
-        with path.open(encoding="utf-8") as log:
+        with path.open(encoding="utf-8", errors="replace") as log:
             for line in log:
                 match = ENTRY.match(line)
                 if match:
@@ -60,7 +60,10 @@ def hook(provider, event):
         return
     prompt = kind == "UserPromptSubmit"
     text = event.get("prompt" if prompt else "last_assistant_message") or ""
-    if provider == "claude" and prompt and "<task-notification>" in text and "</task-notification>" in text:
+    if provider == "claude" and prompt and (
+        text.lstrip().startswith("<agent-message ")
+        or ("<task-notification>" in text and "</task-notification>" in text)
+    ):
         return
     text = " ".join(text.strip().splitlines())
     if not text or not STATE.is_file():
@@ -79,7 +82,8 @@ def hook(provider, event):
         path = Path(root) / "CHAT.md"
         rows = list(entries(path))
         number = max(state["last"].get(root, 0), max((n for n, _ in rows), default=0)) + 1
-        append(path, number, chat["user"] if prompt else name, text)
+        author = f"{chat['user']} > {name}" if prompt else name
+        append(path, number, author, text)
         state["last"][root] = number
         if prompt:
             refs = [f"#{n} {author}" for n, author in rows if n > chat["announced"] and author != name]
@@ -129,15 +133,20 @@ def enroll(root, names):
             raise ValueError(f"{name}: roster needs a specific Codex or Claude session ID")
         chats[name] = {"provider": provider, "session": session[1], "project": str(root),
                        "user": roster["user"], "advisor": name == roster.get("advisor")}
+    if len({(chat["provider"], chat["session"]) for chat in chats.values()}) != len(chats):
+        raise ValueError("Two roster names resolve to the same session.")
     keep_local(root)
     with locked_state() as state:
         last = max(state["last"].get(str(root), 0),
                    max((n for n, _ in entries(root / "CHAT.md")), default=0))
         for name, chat in chats.items():
+            announced = last
             for old_name, old in list(state["chats"].items()):
                 if (chat["provider"], chat["session"]) == (old["provider"], old["session"]):
+                    if old["project"] == chat["project"]:
+                        announced = old["announced"]
                     del state["chats"][old_name]
-            state["chats"][name] = dict(chat, announced=last)
+            state["chats"][name] = dict(chat, announced=announced)
         state["last"][str(root)] = last
         save(state)
     for name, chat in chats.items():

@@ -36,9 +36,10 @@ Enrollment pins the current roster session, even when its path is a wildcard.
 Re-enroll a name to follow a new session or switch its project. Leave before
 taking a chat private.
 
-Edit the shared file in any text editor. Keep the message numbers intact;
-when archiving it as `_archive/CHAT-*.md`, numbering continues in the fresh
-file. Enrolling excludes these paths from Git locally.
+Edit the shared file in any text editor. Keep the message numbers intact.
+Archive it as `_archive/CHAT-*.md` after everyone has caught up: numbering
+continues, but only the active file is announced. Enrolling excludes these
+paths from Git locally.
 
 ## When Number One wakes
 
