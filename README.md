@@ -30,14 +30,18 @@ python3 chat.py leave Reviewer
 
 An enrolled chat adds future prompts and final replies to the project's
 `CHAT.md`, with a blank line between messages, without waking anyone. On your
-next prompt the agent gets only new message numbers and authors, excluding
-its own replies. The advisor contributes to `CHAT.md` but receives no references,
+next prompt the agent gets up to six new message numbers and authors, newest
+entries only, excluding its own replies. Joining an existing chat gives the same
+short catch-up. Older entries stay in the file and aren't queued for later prompts.
+The advisor contributes to `CHAT.md` but receives no references,
 since the watcher already supplies its context. Background task notices
 and the advisor's `(quiet)` aren't shared. Other Claude chats skip progress
 updates during background work; direct replies to follow-up messages still count.
 Enrollment pins the current roster session, even when its path is a wildcard.
 Re-enroll a name to follow a new session or switch its project. Wait for the
 current reply to finish before switching. Leave before taking a chat private.
+For a short visit to another project, read the end of its `CHAT.md` without
+switching enrollment.
 
 Edit the shared file in any text editor. Keep the message numbers intact.
 Archive it as `_archive/CHAT-*.md` after everyone has caught up: numbering

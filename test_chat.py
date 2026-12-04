@@ -137,9 +137,17 @@ class ChatTest(unittest.TestCase):
 
     def test_reenrolling_keeps_pending_references_after_hand_edit(self):
         chat = self.enroll("alpha", "Observer", "Builder")
-        chat.write_bytes(b"#1 Builder: BODY: edited \xff\n")
+        chat.write_bytes(b"".join(f"#{n} Builder: BODY: edited ".encode() + b"\xff\n"
+                                  for n in range(1, 10)))
         self.run_chat("enroll", str(chat.parent), "Observer", "Builder")
-        self.prompt("Observer", "BODY: catch up", "#1 Builder")
+        refs = ", ".join(f"#{n} Builder" for n in range(4, 10))
+        self.prompt("Observer", "BODY: catch up", refs)
+        self.prompt("Observer", "BODY: no repeat")
+
+        self.run_chat("enroll", str(chat.parent), "Reviewer")
+        self.prompt("Reviewer", "BODY: just joined",
+                    "#6 Builder, #7 Builder, #8 Builder, #9 Builder, "
+                    "#10 Marcos \u2192 Observer, #11 Marcos \u2192 Observer")
 
     def test_codex_helper_neither_writes_nor_uses_parent_references(self):
         chat = self.enroll("alpha", "Observer", "Builder")

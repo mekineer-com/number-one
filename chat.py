@@ -17,6 +17,7 @@ STATE = Path(os.environ.get("CREW_CHAT_STATE", Path.home() / ".local/state/crew-
 ROSTER = Path(os.environ.get("CREW_CHAT_ROSTER", HERE / "roster.json"))
 SESSION = re.compile(r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$", re.I)
 ENTRY = re.compile(r"^#([1-9][0-9]*) ([^:\n]+): ")
+MAX_REFS = 6
 
 
 @contextmanager
@@ -110,7 +111,8 @@ def hook(provider, event):
         state["last"][root] = number
         refs = []
         if prompt and not chat["advisor"]:
-            refs = [f"#{n} {author}" for n, author in rows if n > chat["announced"] and author != name]
+            refs = [f"#{n} {author}" for n, author in rows
+                    if n > chat["announced"] and author != name][-MAX_REFS:]
             chat["announced"] = number
         save(state)
     if refs:
@@ -166,7 +168,7 @@ def enroll(root, names):
         last = max(state["last"].get(str(root), 0),
                    max((n for n, _ in entries(root / "CHAT.md")), default=0))
         for name, chat in chats.items():
-            binding = dict(chat, announced=last)
+            binding = dict(chat, announced=0)
             for old_name, old in list(state["chats"].items()):
                 if (chat["provider"], chat["session"]) == (old["provider"], old["session"]):
                     if old["project"] == chat["project"]:
