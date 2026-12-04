@@ -167,6 +167,26 @@ class ChatTest(unittest.TestCase):
             "#4 Observer: Review finished.",
         ])
 
+    def test_claude_ignores_older_shell_but_still_waits_for_review_shell(self):
+        chat = self.enroll("alpha", "Observer")
+        server = [{"id": "server", "type": "shell", "status": "running"}]
+        review = server + [{"id": "reviewer", "type": "shell", "status": "running"}]
+        self.hook("Observer", "UserPromptSubmit", prompt_id="server", prompt="Start the server.")
+        self.stop("Observer", "Server started.", prompt_id="server", background_tasks=server)
+        self.hook("Observer", "UserPromptSubmit", prompt_id="review", prompt="Review it.")
+        self.stop("Observer", "Started the review.", prompt_id="review", background_tasks=review)
+        self.hook("Observer", "UserPromptSubmit", prompt_id="status", prompt="Status?")
+        self.stop("Observer", "One reviewer is still working.", prompt_id="status", background_tasks=review)
+        self.stop("Observer", "Still waiting.", prompt_id="heartbeat", background_tasks=review)
+        self.stop("Observer", "Review finished.", prompt_id="result", background_tasks=server)
+        self.assertEqual([line for line in chat.read_text().splitlines() if line], [
+            "#1 Marcos \u2192 Observer: Start the server.",
+            "#2 Marcos \u2192 Observer: Review it.",
+            "#3 Marcos \u2192 Observer: Status?",
+            "#4 Observer: One reviewer is still working.",
+            "#5 Observer: Review finished.",
+        ])
+
 
 if __name__ == "__main__":
     unittest.main()

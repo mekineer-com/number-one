@@ -54,12 +54,18 @@ def append(path, number, author, text):
 
 
 def claude_reply_ready(chat, event):
-    pending = {task["id"] for task in event.get("background_tasks") or ()}
-    previous = chat.get("pending", ())
-    chat["pending"] = sorted(pending)
+    tasks = {task["id"]: task.get("type") for task in event.get("background_tasks") or ()}
+    previous = set(chat.get("pending", ()))
+    new = tasks.keys() - set(chat.get("seen", previous))
+    pending = previous & tasks.keys()
     human = chat.pop("human_prompt_id", None)
-    return not pending or (human is not None and human == event.get("prompt_id")
-                           and pending.issubset(previous))
+    answering = human is not None and human == event.get("prompt_id")
+    if answering and new:  # A status question alone doesn't abandon the review's shells.
+        pending = {task for task in pending if tasks[task] == "subagent"}
+    pending |= new
+    chat["seen"] = sorted(tasks)
+    chat["pending"] = sorted(pending)
+    return not pending or (answering and not new)
 
 
 def hook(provider, event):
