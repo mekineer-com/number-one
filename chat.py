@@ -49,8 +49,7 @@ def append(path, number, author, text):
     with path.open("a+b") as log:
         if log.tell():
             log.seek(-1, os.SEEK_END)
-            if log.read(1) != b"\n":
-                log.write(b"\n")
+            log.write(b"\n" if log.read(1) == b"\n" else b"\n\n")
         log.write(f"#{number} {author}: {text}\n".encode("utf-8"))
 
 
@@ -59,6 +58,8 @@ def hook(provider, event):
     if kind not in ("UserPromptSubmit", "Stop"):
         return
     prompt = kind == "UserPromptSubmit"
+    if provider == "codex" and prompt and event.get("agent_id"):
+        return
     text = event.get("prompt" if prompt else "last_assistant_message") or ""
     if provider == "claude" and prompt and (
         text.lstrip().startswith("<agent-message ")

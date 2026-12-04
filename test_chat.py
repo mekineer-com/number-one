@@ -141,6 +141,15 @@ class ChatTest(unittest.TestCase):
         self.run_chat("enroll", str(chat.parent), "Observer", "Builder")
         self.prompt("Observer", "BODY: catch up", "#1 Builder")
 
+    def test_codex_helper_neither_writes_nor_uses_parent_references(self):
+        chat = self.enroll("alpha", "Observer", "Builder")
+        self.stop("Observer", "BODY: update")
+        self.assertEqual(self.hook("Builder", "UserPromptSubmit", agent_id=str(uuid4()),
+                                   prompt="BODY: helper assignment"), "")
+        self.prompt("Builder", "BODY: real prompt", "#1 Observer")
+        self.assertEqual(chat.read_text(),
+                         "#1 Observer: BODY: update\n\n#2 Marcos \u2192 Builder: BODY: real prompt\n")
+
 
 if __name__ == "__main__":
     unittest.main()
