@@ -279,7 +279,9 @@ def check(state, chars, missing, popups=False, held=None):
             cut = f'\n[... {len(text) - chars} more chars]' if 0 < chars < len(text) else ''
             who = f'{USER} → {name}' if from_user else name
             held.append(f'## {who} @ {ts}\n{text[:chars or None]}{cut}\n')
-            if not from_user:
+            if from_user:  # a P: exchange is personal: its reply rides along with the next final too
+                st['priv'] = text.lstrip().startswith('P:')
+            elif not st.pop('priv', False):
                 print('\n'.join(held), flush=True)
                 held.clear()
                 found = True

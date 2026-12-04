@@ -102,6 +102,16 @@ w(h, [codex('c', 'hello')])
 with contextlib.redirect_stdout(out):
     assert crew.check(state, 0, set(), held=held) is True
 assert out.getvalue().index('Sam → A') < out.getvalue().index('## A @ c') and not held
+# A P: exchange is held whole; it prints with the next ordinary final
+w(h, [codex('p1', 'P: just us', 'user_message'), codex('p2', 'ok')])
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    assert crew.check(state, 0, set(), held=held) is False
+assert out.getvalue() == '' and len(held) == 2
+w(h, [codex('p3', 'done')])
+with contextlib.redirect_stdout(out):
+    assert crew.check(state, 0, set(), held=held) is True
+assert out.getvalue().index('P: just us') < out.getvalue().index('## A @ p3') and not held
 # SendMessage resuming a stopped seat holds interim finals like a launch
 resume = {'type': 'user', 'timestamp': 'x1', 'toolUseResult': {'resumedAgentId': 'demo-resumed'}, 'message': {'content': [
     {'type': 'tool_result', 'tool_use_id': 'R1', 'content': [{'type': 'text',
