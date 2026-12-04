@@ -93,6 +93,14 @@ def hook(provider, event):
                 break
         else:
             return
+
+        projects = json.loads(ROSTER.read_text()).get("advisor_projects") if chat["advisor"] else None
+        if projects:
+            tag, _, body = text.partition(":")
+            target = projects.get(tag)
+            if target:
+                text = body.lstrip()
+
         if prompt:
             if text.startswith("P:"):
                 # The advisor can post unrelated watcher replies between human turns.
@@ -116,16 +124,12 @@ def hook(provider, event):
             return
 
         root = chat["project"]
-        if chat["advisor"]:
-            projects = json.loads(ROSTER.read_text()).get("advisor_projects")
-            if projects:
-                tag, _, text = text.partition(":")
-                if tag not in projects:
-                    return
-                text = text.lstrip()
-                root = str(Path(projects[tag]).expanduser().resolve())
-                if root not in state["last"]:
-                    raise ValueError(f"Enroll the advisor project {root} before routing {tag}: there.")
+        if projects:
+            if not target:
+                return
+            root = str(Path(target).expanduser().resolve())
+            if root not in state["last"]:
+                raise ValueError(f"Enroll the advisor project {root} before routing {tag}: there.")
         if not text or (not prompt and chat["advisor"] and text == "(quiet)"):
             return
 
