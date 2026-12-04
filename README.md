@@ -15,6 +15,31 @@ The watcher follows existing Claude Code and Codex CLI sessions. The script does
 
 The watcher's output includes your messages, so Number One reads both sides of each conversation. Only follow conversations you're comfortable sharing with Number One. The watcher itself makes no network calls. Its local roster, reading position, held replies, and notification log are excluded from Git.
 
+## Shared project conversation
+
+`chat.py` uses the same roster, independently of the watcher. In each CLI,
+add command hooks for `UserPromptSubmit` and `Stop` to run
+`python3 /absolute/path/to/chat.py hook codex` or
+`python3 /absolute/path/to/chat.py hook claude`. Trust the hooks in Codex.
+They do nothing until you enroll a chat:
+
+```sh
+python3 chat.py enroll /path/to/project Builder Reviewer
+python3 chat.py leave Reviewer
+```
+
+An enrolled chat adds future prompts and final replies to the project's
+`CHAT.md`, one line per message, without waking anyone. On your next prompt
+the agent gets only new message numbers and authors, excluding its own
+replies. Background task notices and the advisor's `(quiet)` aren't shared.
+Enrollment pins the current roster session, even when its path is a wildcard.
+Re-enroll a name to follow a new session or switch its project. Leave before
+taking a chat private.
+
+Edit the shared file in any text editor. Keep the message numbers intact;
+when archiving it as `_archive/CHAT-*.md`, numbering continues in the fresh
+file. Enrolling excludes these paths from Git locally.
+
 ## When Number One wakes
 
 Codex marks each finished turn, so every Codex reply wakes Number One. A Claude agent that hands work to helper agents first writes a short reply, such as "Started three reviewers", then goes idle until the helpers report back. That reply looks finished but isn't, so the watcher holds it and wakes Number One once the helpers are done and the Claude agent gives the real answer. If you ask the Claude agent something in the meantime, the answer still comes through right away. The watcher only knows about helpers and background jobs started through Claude Code's own tools.

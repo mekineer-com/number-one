@@ -1,0 +1,174 @@
+"""Keep a local project conversation for explicitly enrolled crew sessions."""
+
+import argparse
+import fcntl
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+from contextlib import contextmanager
+from pathlib import Path
+
+
+HERE = Path(__file__).resolve().parent
+STATE = Path(os.environ.get("CREW_CHAT_STATE", Path.home() / ".local/state/crew-chat/state.json"))
+ROSTER = Path(os.environ.get("CREW_CHAT_ROSTER", HERE / "roster.json"))
+SESSION = re.compile(r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$", re.I)
+ENTRY = re.compile(r"^#([1-9][0-9]*) ([^:\n]+): ")
+
+
+@contextmanager
+def locked_state():
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    with STATE.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = json.loads(STATE.read_text()) if STATE.exists() else {"chats": {}, "last": {}}
+        yield state
+
+
+def save(state):
+    pending = STATE.with_suffix(".tmp")
+    pending.write_text(json.dumps(state, indent=2) + "\n")
+    pending.replace(STATE)
+
+
+def entries(path):
+    try:
+        with path.open(encoding="utf-8") as log:
+            for line in log:
+                match = ENTRY.match(line)
+                if match:
+                    yield int(match[1]), match[2]
+    except FileNotFoundError:
+        pass
+
+
+def append(path, number, author, text):
+    with path.open("a+b") as log:
+        if log.tell():
+            log.seek(-1, os.SEEK_END)
+            if log.read(1) != b"\n":
+                log.write(b"\n")
+        log.write(f"#{number} {author}: {text}\n".encode("utf-8"))
+
+
+def hook(provider, event):
+    kind = event.get("hook_event_name")
+    if kind not in ("UserPromptSubmit", "Stop"):
+        return
+    prompt = kind == "UserPromptSubmit"
+    text = event.get("prompt" if prompt else "last_assistant_message") or ""
+    if provider == "claude" and prompt and "<task-notification>" in text and "</task-notification>" in text:
+        return
+    text = " ".join(text.strip().splitlines())
+    if not text or not STATE.is_file():
+        return
+
+    with locked_state() as state:
+        for name, chat in state["chats"].items():
+            if (chat["provider"], chat["session"]) == (provider, event.get("session_id")):
+                break
+        else:
+            return
+        if not prompt and chat["advisor"] and text == "(quiet)":
+            return
+
+        root = chat["project"]
+        path = Path(root) / "CHAT.md"
+        rows = list(entries(path))
+        number = max(state["last"].get(root, 0), max((n for n, _ in rows), default=0)) + 1
+        append(path, number, chat["user"] if prompt else name, text)
+        state["last"][root] = number
+        if prompt:
+            refs = [f"#{n} {author}" for n, author in rows if n > chat["announced"] and author != name]
+            chat["announced"] = number
+        save(state)
+    if prompt and refs:
+        context = "CHAT.md: " + ", ".join(refs)
+        if event.get("cwd") != root:
+            context += f"\nRead the relevant entries in {path}."
+        return {"hookSpecificOutput": {"hookEventName": kind, "additionalContext": context}}
+
+
+def keep_local(root):
+    def git(*args):
+        return subprocess.run(["git", "-C", str(root), *args], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, text=True)
+
+    result = git("rev-parse", "--show-prefix", "--path-format=absolute", "--git-path", "info/exclude")
+    if result.returncode:
+        return
+    if git("ls-files", "--error-unmatch", "--", "CHAT.md").returncode == 0:
+        raise ValueError("Untrack CHAT.md before enrolling this project.")
+    prefix, filename = result.stdout.splitlines()
+    exclude = Path(filename)
+    rules = ["/" + prefix + name for name in ("CHAT.md", "_archive/CHAT*.md")]
+    existing = exclude.read_text().splitlines() if exclude.exists() else []
+    missing = [rule for rule in rules if rule not in existing]
+    if missing:
+        with exclude.open("a") as f:
+            f.write("\n" + "\n".join(missing) + "\n")
+
+
+def enroll(root, names):
+    root = root.resolve()
+    if not root.is_dir():
+        raise ValueError(f"Project directory does not exist: {root}")
+    roster = json.loads(ROSTER.read_text())
+    chats = {}
+    for name in names:
+        provider, pattern = roster["sessions"][name]
+        session = SESSION.search(pattern)
+        if not session:
+            matches = glob.glob(str(Path.home() / pattern))
+            if matches:
+                session = SESSION.search(max(matches, key=os.path.getmtime))
+        if not session or provider not in ("codex", "claude"):
+            raise ValueError(f"{name}: roster needs a specific Codex or Claude session ID")
+        chats[name] = {"provider": provider, "session": session[1], "project": str(root),
+                       "user": roster["user"], "advisor": name == roster.get("advisor")}
+    keep_local(root)
+    with locked_state() as state:
+        last = max(state["last"].get(str(root), 0),
+                   max((n for n, _ in entries(root / "CHAT.md")), default=0))
+        for name, chat in chats.items():
+            for old_name, old in list(state["chats"].items()):
+                if (chat["provider"], chat["session"]) == (old["provider"], old["session"]):
+                    del state["chats"][old_name]
+            state["chats"][name] = dict(chat, announced=last)
+        state["last"][str(root)] = last
+        save(state)
+    for name, chat in chats.items():
+        print(f"{name}: {root} ({chat['session']})")
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    add = commands.add_parser("enroll", help="start sharing future turns from roster names")
+    add.add_argument("project", type=Path)
+    add.add_argument("names", nargs="+")
+    commands.add_parser("leave", help="stop sharing without removing past entries").add_argument("names", nargs="+")
+    commands.add_parser("hook").add_argument("provider", choices=("claude", "codex"))
+    args = parser.parse_args()
+    try:
+        if args.command == "enroll":
+            enroll(args.project, args.names)
+        elif args.command == "leave":
+            with locked_state() as state:
+                for name in args.names:
+                    state["chats"].pop(name, None)
+                save(state)
+        else:
+            result = hook(args.provider, json.load(sys.stdin))
+            if result:
+                print(json.dumps(result))
+    except (KeyError, OSError, ValueError) as e:
+        parser.exit(1, f"crew chat: {e}\n")
+
+
+if __name__ == "__main__":
+    main()

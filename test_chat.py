@@ -1,0 +1,138 @@
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from uuid import uuid4
+
+
+CHAT = Path(__file__).resolve().with_name("chat.py")
+HEARTBEAT = ("<system-reminder>\n"
+             "<task-notification><status>completed</status></task-notification>\n"
+             "</system-reminder>")
+
+
+class ChatTest(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.sessions = {}
+        roster = self.root / "roster.json"
+        self.env = {
+            "PATH": os.defpath,
+            "HOME": str(self.root),
+            "CREW_CHAT_STATE": str(self.root / "state.json"),
+            "CREW_CHAT_ROSTER": str(roster),
+        }
+        sessions = {}
+        for name, provider in (("Advisor", "claude"), ("Builder", "codex"),
+                               ("Observer", "claude")):
+            sid = str(uuid4())
+            self.sessions[name] = provider, sid
+            if provider == "claude":
+                path = Path(f".claude/projects/{name}/{sid}.jsonl")
+            else:
+                path = Path(f".codex/sessions/2026/01/01/rollout-test-{sid}.jsonl")
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).touch()
+            if name == "Advisor":
+                path = path.with_name("*.jsonl")
+            sessions[name] = [provider, str(path)]
+        roster.write_text(json.dumps({
+            "user": "Marcos", "advisor": "Advisor", "sessions": sessions,
+        }))
+
+    def run_chat(self, *args, payload=None):
+        result = subprocess.run(
+            [sys.executable, "-B", str(CHAT), *args],
+            input=json.dumps(payload) if payload is not None else "",
+            text=True, capture_output=True, cwd=self.root, env=self.env, timeout=5,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def enroll(self, project, *names):
+        path = self.root / project
+        path.mkdir()
+        self.run_chat("enroll", str(path), *names)
+        return path / "CHAT.md"
+
+    def hook(self, name, event, **data):
+        provider, sid = self.sessions[name]
+        return self.run_chat("hook", provider, payload={
+            "session_id": sid, "hook_event_name": event, "cwd": str(self.root), **data,
+        })
+
+    def prompt(self, name, text, refs=""):
+        output = self.hook(name, "UserPromptSubmit", prompt=text)
+        if not refs:
+            self.assertEqual(output, "")
+            return
+        context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+        self.assertTrue(context.startswith(f"CHAT.md: {refs}"), context)
+        self.assertEqual(re.findall(r"#\d+", context), re.findall(r"#\d+", refs))
+        self.assertNotIn("BODY:", context)
+
+    def stop(self, name, text):
+        self.assertEqual(self.hook(name, "Stop", last_assistant_message=text), "")
+
+    def test_pinned_wildcard_and_heartbeat_keep_unread_refs(self):
+        advisor_dir = self.root / ".claude/projects/Advisor"
+        pinned = advisor_dir / f"{self.sessions['Advisor'][1]}.jsonl"
+        older = advisor_dir / f"{uuid4()}.jsonl"
+        older.touch()
+        os.utime(older, (1, 1))
+        os.utime(pinned, (2, 2))
+        chat = self.enroll("alpha", "Advisor", "Builder")
+        self.prompt("Builder", "BODY: first request")
+
+        newer = advisor_dir / f"{uuid4()}.jsonl"
+        newer.touch()
+        os.utime(newer, (3, 3))
+        self.assertEqual(self.hook("Advisor", "UserPromptSubmit", session_id=newer.stem,
+                                   prompt="BODY: unpinned prompt"), "")
+        self.assertEqual(self.hook("Advisor", "Stop", session_id=newer.stem,
+                                   last_assistant_message="BODY: unpinned reply"), "")
+
+        self.prompt("Advisor", HEARTBEAT)
+        self.stop("Advisor", "(quiet)")
+        self.assertEqual(chat.read_text().splitlines(), ["#1 Marcos: BODY: first request"])
+        self.prompt("Advisor", HEARTBEAT)
+        self.stop("Advisor", "BODY: useful background reply")
+        human_prompt = "BODY: What does <task-notification> mean?"
+        self.prompt("Advisor", human_prompt, "#1 Marcos")
+        self.assertTrue(chat.read_text().splitlines()[-1].endswith(f" Marcos: {human_prompt}"))
+        self.prompt("Advisor", "BODY: another prompt")
+
+    def test_projects_are_separate_and_numbering_survives_archiving(self):
+        chat = self.enroll("alpha", "Advisor", "Builder")
+        self.enroll("beta", "Observer")
+        self.prompt("Observer", "BODY: beta request")
+        self.stop("Observer", "BODY: beta reply")
+
+        long_prefix = "BODY: " + "x" * 12000
+        self.prompt("Builder", long_prefix + "  tail\n  continued")
+        self.stop("Builder", "BODY: alpha reply")
+        self.prompt("Advisor", "BODY: alpha follow-up", "#1 Marcos, #2 Builder")
+        self.assertIn(f"#1 Marcos: {long_prefix}  tail   continued", chat.read_text().splitlines())
+
+        archive = chat.parent / "_archive"
+        archive.mkdir()
+        chat.rename(archive / chat.name)
+        self.stop("Builder", "BODY: after archive")
+        self.assertIn("#4 Builder: BODY: after archive", chat.read_text().splitlines())
+        self.prompt("Advisor", "BODY: new prompt", "#4 Builder")
+        self.prompt("Observer", "BODY: another beta prompt")
+
+        self.run_chat("leave", "Builder")
+        before = chat.read_text()
+        self.stop("Builder", "BODY: not enrolled")
+        self.assertEqual(chat.read_text(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()
