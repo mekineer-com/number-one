@@ -295,7 +295,7 @@ def save(state):
     os.replace(tmp, STATE)
 
 
-def main():
+def main(advisor_projects):
     if sys.argv[1:2] == ['--popup']:
         return popup_wait(sys.argv[2])
     peek = '--peek' in sys.argv  # show without advancing state
@@ -318,6 +318,10 @@ def main():
         if found and once:  # rides along every heartbeat so it survives compaction
             print('[First officer: reply to the user only if you have input; otherwise reply exactly: (quiet). '
                   'Relaunch crew.py --once in background.]', flush=True)
+            if advisor_projects:
+                tags = ', '.join(f'{tag}: for {os.path.basename(path)}' for tag, path in advisor_projects.items())
+                print(f'[Start a reply with one project tag to share it in CHAT.md ({tags}). '
+                      'Untagged replies stay out of CHAT.md.]', flush=True)
         if not watch or found and once:
             break
         time.sleep(5)  # ponytail: stat polling, stdlib only; inotify if 5s latency ever matters
@@ -333,4 +337,4 @@ if __name__ == '__main__':
     SELF = config.get('advisor', SELF)
     USER = config.get('user', USER)
     COLORS = config.get('colors', {})
-    main()
+    main(config.get('advisor_projects', {}))

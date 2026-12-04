@@ -99,10 +99,21 @@ def hook(provider, event):
             elif not claude_reply_ready(chat, event) or not text:
                 save(state)
                 return
+
+        root = chat["project"]
+        if chat["advisor"]:
+            projects = json.loads(ROSTER.read_text()).get("advisor_projects")
+            if projects:
+                tag, _, text = text.partition(":")
+                if tag not in projects:
+                    return
+                text = text.lstrip()
+                root = str(Path(projects[tag]).expanduser().resolve())
+                if root not in state["last"]:
+                    raise ValueError(f"Enroll the advisor project {root} before routing {tag}: there.")
         if not text or (not prompt and chat["advisor"] and text == "(quiet)"):
             return
 
-        root = chat["project"]
         path = Path(root) / "CHAT.md"
         rows = list(entries(path))
         number = max(state["last"].get(root, 0), max((n for n, _ in rows), default=0)) + 1

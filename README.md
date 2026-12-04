@@ -43,6 +43,12 @@ current reply to finish before switching. Leave before taking a chat private.
 For a short visit to another project, read the end of its `CHAT.md` without
 switching enrollment.
 
+To let the advisor choose where to share, add `"advisor_projects"` to
+`roster.json`, for example `{"AC": "~/apps-codex", "GC": "~/gemini-cli"}`.
+Enroll each project first. Prefix a message to or from the advisor with one tag,
+such as `AC:`. Only that project's log gets the message, without the tag.
+Untagged exchanges stay out of both logs.
+
 Edit the shared file in any text editor. Keep the message numbers intact.
 Archive it as `_archive/CHAT-*.md` after everyone has caught up: numbering
 continues, but only the active file is announced. Enrolling excludes these

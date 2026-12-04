@@ -135,6 +135,30 @@ class ChatTest(unittest.TestCase):
         self.stop("Builder", "BODY: not enrolled")
         self.assertEqual(chat.read_text(), before)
 
+    def test_advisor_shares_only_with_the_named_project(self):
+        alpha = self.enroll("alpha", "Advisor", "Builder")
+        beta = self.enroll("beta", "Reviewer")
+        roster = Path(self.env["CREW_CHAT_ROSTER"])
+        config = json.loads(roster.read_text())
+        config["advisor_projects"] = {"GC": "~/alpha", "AC": "~/beta"}
+        roster.write_text(json.dumps(config))
+
+        self.prompt("Advisor", "BODY: personal question")
+        self.stop("Advisor", "BODY: personal reply")
+        self.stop("Advisor", "XX: BODY: wrong tag")
+        self.stop("Advisor", "AC: (quiet)")
+        self.assertFalse(alpha.exists())
+        self.assertFalse(beta.exists())
+
+        self.prompt("Advisor", "AC: BODY: question for beta")
+        self.stop("Advisor", "AC: BODY: note for beta")
+        self.stop("Advisor", "GC: BODY: note for alpha")
+        self.assertEqual(alpha.read_text(), "#1 Advisor: BODY: note for alpha\n")
+        self.assertEqual(beta.read_text(), "#1 Marcos \u2192 Advisor: BODY: question for beta\n\n"
+                                          "#2 Advisor: BODY: note for beta\n")
+        self.prompt("Builder", "BODY: alpha catch-up", "#1 Advisor")
+        self.prompt("Reviewer", "BODY: beta catch-up", "#1 Marcos \u2192 Advisor, #2 Advisor")
+
     def test_reenrolling_keeps_pending_references_after_hand_edit(self):
         chat = self.enroll("alpha", "Observer", "Builder")
         chat.write_bytes(b"".join(f"#{n} Builder: BODY: edited ".encode() + b"\xff\n"
