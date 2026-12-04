@@ -93,12 +93,24 @@ def hook(provider, event):
                 break
         else:
             return
+        if prompt:
+            if text.startswith("P:"):
+                # The advisor can post unrelated watcher replies between human turns.
+                chat["personal"] = (event.get("prompt_id") if chat["advisor"] else None) or True
+            elif chat.pop("personal", None):
+                save(state)
         if provider == "claude" and not chat["advisor"]:
             if prompt:
                 chat["human_prompt_id"] = event.get("prompt_id")
             elif not claude_reply_ready(chat, event) or not text:
                 save(state)
                 return
+        personal = chat.get("personal")
+        if personal and (personal is True or personal == event.get("prompt_id")):
+            if not prompt:
+                del chat["personal"]
+            save(state)
+            return
 
         root = chat["project"]
         if chat["advisor"]:

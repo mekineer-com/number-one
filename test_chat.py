@@ -150,14 +150,37 @@ class ChatTest(unittest.TestCase):
         self.assertFalse(alpha.exists())
         self.assertFalse(beta.exists())
 
+        self.hook("Advisor", "UserPromptSubmit", prompt_id="personal", prompt="P: BODY: private question")
+        self.stop("Advisor", "GC: BODY: note for alpha", prompt_id="watcher")
+        self.stop("Advisor", "AC: BODY: private answer", prompt_id="personal")
         self.prompt("Advisor", "AC: BODY: question for beta")
         self.stop("Advisor", "AC: BODY: note for beta")
-        self.stop("Advisor", "GC: BODY: note for alpha")
         self.assertEqual(alpha.read_text(), "#1 Advisor: BODY: note for alpha\n")
         self.assertEqual(beta.read_text(), "#1 Marcos \u2192 Advisor: BODY: question for beta\n\n"
                                           "#2 Advisor: BODY: note for beta\n")
         self.prompt("Builder", "BODY: alpha catch-up", "#1 Advisor")
         self.prompt("Reviewer", "BODY: beta catch-up", "#1 Marcos \u2192 Advisor, #2 Advisor")
+
+    def test_personal_exchange_does_not_share_or_use_references(self):
+        chat = self.enroll("alpha", "Observer", "Builder")
+        self.stop("Observer", "BODY: earlier update")
+
+        self.prompt("Builder", "P: BODY: personal question")
+        self.stop("Builder", "BODY: personal answer")
+        self.prompt("Builder", "BODY: back to work", "#1 Observer")
+
+        jobs = [{"id": "check", "type": "subagent", "status": "running"}]
+        self.hook("Observer", "UserPromptSubmit", prompt_id="personal", prompt="P: BODY: private check")
+        self.stop("Observer", "BODY: private progress", prompt_id="personal", background_tasks=jobs)
+        self.stop("Observer", "BODY: private result", prompt_id="callback", background_tasks=[])
+        self.prompt("Observer", "BODY: back to work", "#2 Marcos \u2192 Builder")
+        self.stop("Observer", "BODY: shared again")
+        self.assertEqual([line for line in chat.read_text().splitlines() if line], [
+            "#1 Observer: BODY: earlier update",
+            "#2 Marcos \u2192 Builder: BODY: back to work",
+            "#3 Marcos \u2192 Observer: BODY: back to work",
+            "#4 Observer: BODY: shared again",
+        ])
 
     def test_reenrolling_keeps_pending_references_after_hand_edit(self):
         chat = self.enroll("alpha", "Observer", "Builder")

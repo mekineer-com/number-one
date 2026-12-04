@@ -39,9 +39,12 @@ and the advisor's `(quiet)` aren't shared. Other Claude chats skip progress
 updates during background work; direct replies to follow-up messages still count.
 Enrollment pins the current roster session, even when its path is a wildcard.
 Re-enroll a name to follow a new session or switch its project. Wait for the
-current reply to finish before switching. Leave before taking a chat private.
+current reply to finish before switching. Leave to stop sharing future turns.
 For a short visit to another project, read the end of its `CHAT.md` without
 switching enrollment.
+
+Start a message with `P:` to keep it and its reply out of `CHAT.md`. Let the
+reply finish before sending a shared message. This does not hide it from the watcher.
 
 To let the advisor choose where to share, add `"advisor_projects"` to
 `roster.json`, for example `{"AC": "~/apps-codex", "GC": "~/gemini-cli"}`.
