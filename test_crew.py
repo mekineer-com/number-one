@@ -117,6 +117,12 @@ w(h, [codex('p4', 'hi', 'user_message'), codex('p5', 'P: between us')])
 with contextlib.redirect_stdout(io.StringIO()):
     assert crew.check(state, 0, set(), held=held) is False
 assert len(held) == 2
+# A compaction between a P: message and its reply keeps the reply held
+held.clear()
+w(h, [codex('p6', 'P: quiet one', 'user_message'), codex('p7', '', 'context_compacted'), codex('p8', 'sure')])
+with contextlib.redirect_stdout(io.StringIO()):
+    assert crew.check(state, 0, set(), held=held) is False
+assert len(held) == 3
 # SendMessage resuming a stopped seat holds interim finals like a launch
 resume = {'type': 'user', 'timestamp': 'x1', 'toolUseResult': {'resumedAgentId': 'demo-resumed'}, 'message': {'content': [
     {'type': 'tool_result', 'tool_use_id': 'R1', 'content': [{'type': 'text',
