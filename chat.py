@@ -82,14 +82,15 @@ def hook(provider, event):
         path = Path(root) / "CHAT.md"
         rows = list(entries(path))
         number = max(state["last"].get(root, 0), max((n for n, _ in rows), default=0)) + 1
-        author = f"{chat['user']} > {name}" if prompt else name
+        author = f"{chat['user']} \u2192 {name}" if prompt else name
         append(path, number, author, text)
         state["last"][root] = number
-        if prompt:
+        refs = []
+        if prompt and not chat["advisor"]:
             refs = [f"#{n} {author}" for n, author in rows if n > chat["announced"] and author != name]
             chat["announced"] = number
         save(state)
-    if prompt and refs:
+    if refs:
         context = "CHAT.md: " + ", ".join(refs)
         if event.get("cwd") != root:
             context += f"\nRead the relevant entries in {path}."

@@ -31,7 +31,9 @@ python3 chat.py leave Reviewer
 An enrolled chat adds future prompts and final replies to the project's
 `CHAT.md`, one line per message, without waking anyone. On your next prompt
 the agent gets only new message numbers and authors, excluding its own
-replies. Background task notices and the advisor's `(quiet)` aren't shared.
+replies. The advisor contributes to `CHAT.md` but receives no references,
+since the watcher already supplies its context. Background task notices
+and the advisor's `(quiet)` aren't shared.
 Enrollment pins the current roster session, even when its path is a wildcard.
 Re-enroll a name to follow a new session or switch its project. Leave before
 taking a chat private.

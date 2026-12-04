@@ -30,7 +30,7 @@ class ChatTest(unittest.TestCase):
         }
         sessions = {}
         for name, provider in (("Advisor", "claude"), ("Builder", "codex"),
-                               ("Observer", "claude")):
+                               ("Observer", "claude"), ("Reviewer", "claude")):
             sid = str(uuid4())
             self.sessions[name] = provider, sid
             if provider == "claude":
@@ -101,33 +101,34 @@ class ChatTest(unittest.TestCase):
         self.prompt("Advisor", HEARTBEAT)
         self.stop("Advisor", "(quiet)")
         self.prompt("Advisor", ' <agent-message from="test">BODY: review</agent-message>')
-        self.assertEqual(chat.read_text().splitlines(), ["#1 Marcos > Builder: BODY: first request"])
+        self.assertEqual(chat.read_text().splitlines(), ["#1 Marcos \u2192 Builder: BODY: first request"])
         self.prompt("Advisor", HEARTBEAT)
         self.stop("Advisor", "BODY: useful background reply")
         human_prompt = "BODY: What does <task-notification> mean?"
-        self.prompt("Advisor", human_prompt, "#1 Marcos > Builder")
-        self.assertTrue(chat.read_text().splitlines()[-1].endswith(f" Marcos > Advisor: {human_prompt}"))
-        self.prompt("Advisor", "BODY: another prompt")
+        self.prompt("Advisor", human_prompt)
+        self.assertTrue(chat.read_text().splitlines()[-1].endswith(f" Marcos \u2192 Advisor: {human_prompt}"))
+        self.stop("Advisor", "BODY: direct answer")
+        self.prompt("Builder", "BODY: catch up", "#2 Advisor, #3 Marcos \u2192 Advisor, #4 Advisor")
 
     def test_projects_are_separate_and_numbering_survives_archiving(self):
-        chat = self.enroll("alpha", "Advisor", "Builder")
-        self.enroll("beta", "Observer")
-        self.prompt("Observer", "BODY: beta request")
-        self.stop("Observer", "BODY: beta reply")
+        chat = self.enroll("alpha", "Observer", "Builder")
+        self.enroll("beta", "Reviewer")
+        self.prompt("Reviewer", "BODY: beta request")
+        self.stop("Reviewer", "BODY: beta reply")
 
         long_prefix = "BODY: " + "x" * 12000
         self.prompt("Builder", long_prefix + "  tail\n  continued")
         self.stop("Builder", "BODY: alpha reply")
-        self.prompt("Advisor", "BODY: alpha follow-up", "#1 Marcos > Builder, #2 Builder")
-        self.assertIn(f"#1 Marcos > Builder: {long_prefix}  tail   continued", chat.read_text().splitlines())
+        self.prompt("Observer", "BODY: alpha follow-up", "#1 Marcos \u2192 Builder, #2 Builder")
+        self.assertIn(f"#1 Marcos \u2192 Builder: {long_prefix}  tail   continued", chat.read_text().splitlines())
 
         archive = chat.parent / "_archive"
         archive.mkdir()
         chat.rename(archive / chat.name)
         self.stop("Builder", "BODY: after archive")
         self.assertIn("#4 Builder: BODY: after archive", chat.read_text().splitlines())
-        self.prompt("Advisor", "BODY: new prompt", "#4 Builder")
-        self.prompt("Observer", "BODY: another beta prompt")
+        self.prompt("Observer", "BODY: new prompt", "#4 Builder")
+        self.prompt("Reviewer", "BODY: another beta prompt")
 
         self.run_chat("leave", "Builder")
         before = chat.read_text()
@@ -135,10 +136,10 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(chat.read_text(), before)
 
     def test_reenrolling_keeps_pending_references_after_hand_edit(self):
-        chat = self.enroll("alpha", "Advisor", "Builder")
+        chat = self.enroll("alpha", "Observer", "Builder")
         chat.write_bytes(b"#1 Builder: BODY: edited \xff\n")
-        self.run_chat("enroll", str(chat.parent), "Advisor", "Builder")
-        self.prompt("Advisor", "BODY: catch up", "#1 Builder")
+        self.run_chat("enroll", str(chat.parent), "Observer", "Builder")
+        self.prompt("Observer", "BODY: catch up", "#1 Builder")
 
 
 if __name__ == "__main__":
