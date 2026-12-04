@@ -281,7 +281,7 @@ def check(state, chars, missing, popups=False, held=None):
             held.append(f'## {who} @ {ts}\n{text[:chars or None]}{cut}\n')
             if from_user:  # a P: exchange is personal: its reply rides along with the next final too
                 st['priv'] = text.lstrip().startswith('P:')
-            elif not st.pop('priv', False):
+            elif not st.pop('priv', False) and not text.lstrip().startswith('P:'):  # the agent's own P: too
                 print('\n'.join(held), flush=True)
                 held.clear()
                 found = True

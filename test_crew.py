@@ -112,6 +112,11 @@ w(h, [codex('p3', 'done')])
 with contextlib.redirect_stdout(out):
     assert crew.check(state, 0, set(), held=held) is True
 assert out.getvalue().index('P: just us') < out.getvalue().index('## A @ p3') and not held
+# The agent can start a P: reply on its own; that is held too
+w(h, [codex('p4', 'hi', 'user_message'), codex('p5', 'P: between us')])
+with contextlib.redirect_stdout(io.StringIO()):
+    assert crew.check(state, 0, set(), held=held) is False
+assert len(held) == 2
 # SendMessage resuming a stopped seat holds interim finals like a launch
 resume = {'type': 'user', 'timestamp': 'x1', 'toolUseResult': {'resumedAgentId': 'demo-resumed'}, 'message': {'content': [
     {'type': 'tool_result', 'tool_use_id': 'R1', 'content': [{'type': 'text',
