@@ -26,7 +26,7 @@ One advisor can follow several projects. For a second advisor, repeat the setup 
 
 The watcher's output includes your messages, so Number One reads both sides of each conversation. Only follow conversations you're comfortable sharing with Number One. The watcher itself makes no network calls. Its local roster, reading position, held replies, and notification log are excluded from Git.
 
-**Upgrading from a roster in the clone root?** Stop the watcher. Follow the setup above, moving your existing `roster.json`, `state.json` and optional `notify.log` into the advisor folder instead of copying the example. Re-enroll the advisor if you use shared chat. Starting Claude in a new folder doesn't move its old conversation or memories.
+**Upgrading from a roster in the clone root?** Stop the watcher. Move your existing `roster.json`, `state.json` and optional `notify.log` into the new folder instead of copying the example. Starting Claude there doesn't move its old conversation or memories. Update the advisor's transcript path in the roster before re-enrolling it in shared chat.
 
 ## Shared project conversation
 
@@ -53,7 +53,7 @@ and the advisor's `(quiet)` aren't shared. Other Claude chats skip progress
 updates during background work; direct replies to follow-up messages still count.
 Enrollment reads `./roster.json` (or specify `--roster PATH` or `CREW_CHAT_ROSTER`)
 and pins the current session even for a wildcard. Re-enroll a name to follow
-a new session, switch projects or update its sharing rules. Wait for the
+a new session, switch projects or use a different roster. Wait for the
 current reply to finish before switching. Leave to stop sharing future turns.
 For a short visit to another project, read the end of its `CHAT.md` without
 switching enrollment.
@@ -65,6 +65,9 @@ can still see these exchanges.
 
 To let the advisor choose where to share, add `"advisor_projects"` to
 `roster.json`, for example `{"AC": "~/apps-codex", "GC": "~/gemini-cli"}`.
+Stop the watcher before editing tags and restart it afterward. Chat hooks use
+the advisor's roster immediately. Paths are relative to that roster unless
+absolute or starting with `~/`. Reserve `P:` for personal messages.
 Enroll each project, then enroll the advisor. Prefix a message to or from the advisor with one tag,
 such as `AC:`. Only that project's log gets the message, without the tag.
 Untagged exchanges stay out of both logs.

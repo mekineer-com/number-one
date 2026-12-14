@@ -92,12 +92,15 @@ def hook(provider, event):
         else:
             return
 
-        if chat["advisor"] and "advisor_projects" not in chat:
-            raise ValueError(f"Re-enroll {name} from its advisor folder before sharing messages.")
-        projects = chat.get("advisor_projects")
+        projects = None
+        if chat["advisor"]:
+            if "roster" not in chat:
+                raise ValueError(f"Re-enroll {name} from its advisor folder before sharing messages.")
+            roster = Path(chat["roster"])
+            projects = json.loads(roster.read_text()).get("advisor_projects")
         if projects:
-            tag, _, body = text.partition(":")
-            target = projects.get(tag)
+            tag, sep, body = text.partition(":")
+            target = projects.get(tag) if sep and tag != "P" else None
             if target:
                 text = body.lstrip()
 
@@ -127,7 +130,7 @@ def hook(provider, event):
         if projects:
             if not target:
                 return
-            root = str(Path(target).expanduser().resolve())
+            root = str((roster.parent / Path(target).expanduser()).resolve())
             if root not in state["last"]:
                 raise ValueError(f"Enroll the advisor project {root} before routing {tag}: there.")
         if not text or (not prompt and chat["advisor"] and text == "(quiet)"):
@@ -189,10 +192,10 @@ def enroll(root, names, roster_path):
                 session = SESSION.search(max(matches, key=os.path.getmtime))
         if not session or provider not in ("codex", "claude"):
             raise ValueError(f"{name}: roster needs a specific Codex or Claude session ID")
-        advisor = name == roster.get("advisor", "Number One")
         chats[name] = {"provider": provider, "session": session[1], "project": str(root),
-                       "user": roster["user"], "advisor": advisor,
-                       "advisor_projects": roster.get("advisor_projects") if advisor else None}
+                       "user": roster["user"], "advisor": name == roster.get("advisor", "Number One")}
+        if chats[name]["advisor"]:
+            chats[name]["roster"] = str(roster_path.absolute())
     if len({(chat["provider"], chat["session"]) for chat in chats.values()}) != len(chats):
         raise ValueError("Two roster names resolve to the same session.")
     keep_local(root)
@@ -203,6 +206,8 @@ def enroll(root, names, roster_path):
             binding = dict(chat, announced=0)
             for old_name, old in list(state["chats"].items()):
                 if (chat["provider"], chat["session"]) == (old["provider"], old["session"]):
+                    if old["advisor"] != chat["advisor"]:
+                        raise ValueError(f"Use leave {old_name} before changing its advisor role.")
                     if old["project"] == chat["project"]:
                         binding = {**old, **chat}
                     del state["chats"][old_name]

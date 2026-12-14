@@ -60,7 +60,7 @@ def popup_wait(title):
     """Taskbar-black pill [dot name ✕]; name raises that crew window, ✕ dismisses."""
     import fcntl
     # One pill per agent: the xdotool check in notify races windows not yet mapped, the lock doesn't
-    lock = open(os.path.join(HERE, f'.pop-{title}.lock'), 'w')
+    lock = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), f'.pop-{title}.lock'), 'w')
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
