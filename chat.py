@@ -12,9 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
-HERE = Path(__file__).resolve().parent
 STATE = Path(os.environ.get("CREW_CHAT_STATE", Path.home() / ".local/state/crew-chat/state.json"))
-ROSTER = Path(os.environ.get("CREW_CHAT_ROSTER", HERE / "roster.json"))
 SESSION = re.compile(r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$", re.I)
 ENTRY = re.compile(r"^#([1-9][0-9]*) ([^:\n]+): ")
 MAX_REFS = 6
@@ -94,7 +92,9 @@ def hook(provider, event):
         else:
             return
 
-        projects = json.loads(ROSTER.read_text()).get("advisor_projects") if chat["advisor"] else None
+        if chat["advisor"] and "advisor_projects" not in chat:
+            raise ValueError(f"Re-enroll {name} from its advisor folder before sharing messages.")
+        projects = chat.get("advisor_projects")
         if projects:
             tag, _, body = text.partition(":")
             target = projects.get(tag)
@@ -174,11 +174,11 @@ def keep_local(root):
         raise ValueError("Git does not ignore CHAT.md. Check the project's ignore rules.")
 
 
-def enroll(root, names):
+def enroll(root, names, roster_path):
     root = root.resolve()
     if not root.is_dir():
         raise ValueError(f"Project directory does not exist: {root}")
-    roster = json.loads(ROSTER.read_text())
+    roster = json.loads(roster_path.read_text())
     chats = {}
     for name in names:
         provider, pattern = roster["sessions"][name]
@@ -189,8 +189,10 @@ def enroll(root, names):
                 session = SESSION.search(max(matches, key=os.path.getmtime))
         if not session or provider not in ("codex", "claude"):
             raise ValueError(f"{name}: roster needs a specific Codex or Claude session ID")
+        advisor = name == roster.get("advisor", "Number One")
         chats[name] = {"provider": provider, "session": session[1], "project": str(root),
-                       "user": roster["user"], "advisor": name == roster.get("advisor", "Number One")}
+                       "user": roster["user"], "advisor": advisor,
+                       "advisor_projects": roster.get("advisor_projects") if advisor else None}
     if len({(chat["provider"], chat["session"]) for chat in chats.values()}) != len(chats):
         raise ValueError("Two roster names resolve to the same session.")
     keep_local(root)
@@ -216,6 +218,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("enroll", help="start sharing future turns from roster names")
+    add.add_argument("--roster", type=Path, default=os.environ.get("CREW_CHAT_ROSTER", "roster.json"))
     add.add_argument("project", type=Path)
     add.add_argument("names", nargs="+")
     commands.add_parser("leave", help="stop sharing without removing past entries").add_argument("names", nargs="+")
@@ -223,7 +226,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "enroll":
-            enroll(args.project, args.names)
+            enroll(args.project, args.names, args.roster)
         elif args.command == "leave":
             with locked_state() as state:
                 for name in args.names:

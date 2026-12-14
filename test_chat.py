@@ -136,12 +136,13 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(chat.read_text(), before)
 
     def test_advisor_shares_only_with_the_named_project(self):
-        alpha = self.enroll("alpha", "Advisor", "Builder")
-        beta = self.enroll("beta", "Reviewer")
-        roster = Path(self.env["CREW_CHAT_ROSTER"])
+        roster = Path(self.env.pop("CREW_CHAT_ROSTER"))
         config = json.loads(roster.read_text())
         config["advisor_projects"] = {"GC": "~/alpha", "AC": "~/beta"}
         roster.write_text(json.dumps(config))
+        alpha = self.enroll("alpha", "Advisor", "Builder")
+        beta = self.enroll("beta", "Reviewer")
+        roster.unlink()
 
         self.prompt("Advisor", "BODY: personal question")
         self.stop("Advisor", "BODY: personal reply")
@@ -163,6 +164,21 @@ class ChatTest(unittest.TestCase):
                                           "#2 Advisor: BODY: note for beta\n")
         self.prompt("Builder", "BODY: alpha catch-up", "#1 Advisor")
         self.prompt("Reviewer", "BODY: beta catch-up", "#1 Marcos \u2192 Advisor, #2 Advisor")
+
+        config.pop("advisor_projects")
+        config["advisor"] = "Observer"
+        roster.write_text(json.dumps(config))
+        self.run_chat("enroll", str(beta.parent), "Observer")
+        self.stop("Observer", "second advisor")
+        self.stop("Advisor", "still private")
+        self.assertEqual(beta.read_text().splitlines()[-1], "#4 Observer: second advisor")
+        self.assertNotIn("still private", alpha.read_text())
+
+        config["advisor"] = "Advisor"
+        roster.write_text(json.dumps(config))
+        self.run_chat("enroll", str(alpha.parent), "Advisor")
+        self.stop("Advisor", "now shared")
+        self.assertIn("#3 Advisor: now shared", alpha.read_text())
 
     def test_personal_exchange_does_not_share_or_use_references(self):
         chat = self.enroll("alpha", "Observer", "Builder")

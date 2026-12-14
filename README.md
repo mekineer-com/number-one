@@ -8,24 +8,38 @@ The watcher follows existing Claude Code and Codex CLI sessions. The script does
 
 ## Try it
 
-1. Clone this repository on the machine where the agents run. The watcher needs Python 3.8+; no pip install is needed.
-2. Copy `roster.example.json` to `roster.json`. Set `user` to your name, so Number One sees who wrote each message. Give each session a name and replace its example path with the path to its actual transcript, relative to your home directory. Claude Code transcripts are under `~/.claude/projects/`; Codex CLI rollouts are under `~/.codex/sessions/`. If a pattern matches several files, the newest one wins. Pick a specific session, not an entire project. You can list Number One's own session under the `advisor` name: the watcher never prints those replies, so Number One won't wake on them, but they can still show as desktop popups.
-3. Run `python3 crew.py --peek` before starting the watcher. Fix any "no transcript found" messages now; otherwise the watcher can wait indefinitely for a session it can't see. This check doesn't advance the reading position.
-4. Start Claude Code in the clone and ask: **“Watch the crew.”** Number One runs the watcher in the background, wakes on each finished reply, and follows the CLAUDE.md instructions to decide whether to speak. To watch the output yourself instead, use `python3 crew.py --watch`. Use one watcher per clone: they share a reading position.
+Clone this repository on the machine where the agents run. The watcher needs Python 3.8+ and no extra packages. From the clone, make a folder for your advisor:
+
+```sh
+mkdir Scout && cd Scout
+ln -s ../crew.py crew.py
+cp ../roster.example.json roster.json
+mkdir .claude
+printf '{"autoMemoryDirectory":"%s/memory/"}\n' "$PWD" > .claude/settings.local.json
+```
+
+1. Edit `roster.json`. Set `user` to your name and `advisor` to the advisor's name. Replace the example sessions with names and transcript paths relative to your home directory. Claude Code transcripts are under `~/.claude/projects/`; Codex CLI rollouts are under `~/.codex/sessions/`. If a pattern matches several files, the newest wins. Pick a specific session, not an entire project.
+2. Run `python3 crew.py --peek` to check the paths without advancing the reading position. Fix any "no transcript found" messages before starting.
+3. Start Claude Code **in the advisor folder** and ask: **“Watch the crew.”** For desktop notifications from the advisor too, add its session to the roster under its `advisor` name and restart the watcher. The advisor won't wake itself.
+
+One advisor can follow several projects. For a second advisor, repeat the setup with a different name. Each folder has its own roster, memory and reading position. Both inherit the clone's `CLAUDE.md`. Run only one watcher per folder, including when using `python3 crew.py --watch` to read the output yourself.
 
 The watcher's output includes your messages, so Number One reads both sides of each conversation. Only follow conversations you're comfortable sharing with Number One. The watcher itself makes no network calls. Its local roster, reading position, held replies, and notification log are excluded from Git.
 
+**Upgrading from a roster in the clone root?** Stop the watcher. Follow the setup above, moving your existing `roster.json`, `state.json` and optional `notify.log` into the advisor folder instead of copying the example. Re-enroll the advisor if you use shared chat. Starting Claude in a new folder doesn't move its old conversation or memories.
+
 ## Shared project conversation
 
-`chat.py` uses the same roster, independently of the watcher. In each CLI,
-add command hooks for `UserPromptSubmit` and `Stop` to run
+Install one set of hooks per CLI, regardless of advisor count.
+Add command hooks for `UserPromptSubmit` and `Stop` to run
 `python3 /absolute/path/to/chat.py hook codex` or
 `python3 /absolute/path/to/chat.py hook claude`. Trust the hooks in Codex.
-They do nothing until you enroll a chat:
+Enroll from the advisor folder. Use unique names across rosters for different
+sessions. Include the advisor's own session if you want its advice shared.
 
 ```sh
-python3 chat.py enroll /path/to/project Builder Reviewer
-python3 chat.py leave Reviewer
+python3 ../chat.py enroll /path/to/project Builder Reviewer
+python3 ../chat.py leave Reviewer
 ```
 
 An enrolled chat adds future prompts and final replies to the project's
@@ -37,8 +51,9 @@ The advisor contributes to `CHAT.md` but receives no references,
 since the watcher already supplies its context. Background task notices
 and the advisor's `(quiet)` aren't shared. Other Claude chats skip progress
 updates during background work; direct replies to follow-up messages still count.
-Enrollment pins the current roster session, even when its path is a wildcard.
-Re-enroll a name to follow a new session or switch its project. Wait for the
+Enrollment reads `./roster.json` (or specify `--roster PATH` or `CREW_CHAT_ROSTER`)
+and pins the current session even for a wildcard. Re-enroll a name to follow
+a new session, switch projects or update its sharing rules. Wait for the
 current reply to finish before switching. Leave to stop sharing future turns.
 For a short visit to another project, read the end of its `CHAT.md` without
 switching enrollment.
@@ -50,7 +65,7 @@ can still see these exchanges.
 
 To let the advisor choose where to share, add `"advisor_projects"` to
 `roster.json`, for example `{"AC": "~/apps-codex", "GC": "~/gemini-cli"}`.
-Enroll each project first. Prefix a message to or from the advisor with one tag,
+Enroll each project, then enroll the advisor. Prefix a message to or from the advisor with one tag,
 such as `AC:`. Only that project's log gets the message, without the tag.
 Untagged exchanges stay out of both logs.
 
@@ -67,7 +82,7 @@ Codex marks each finished turn, so the watcher can skip its progress updates. Cl
 
 On an X11 desktop, the name buttons use `xdotool` and Python GTK 3 bindings. Match each agent's window title to the agent's name in your roster; `colors` in the roster sets each name's popup dot. Terminal output works without either dependency.
 
-Run the tests with `python3 test_crew.py`. They use temporary transcripts, not your conversations.
+Run `python3 test_crew.py` and `python3 test_chat.py` from the clone root. They use temporary transcripts, not your conversations.
 
 ## License
 

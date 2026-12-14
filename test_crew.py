@@ -1,4 +1,5 @@
-import json, os, tempfile
+import json, os, shutil, subprocess, sys, tempfile
+from pathlib import Path
 from crew import read_new
 
 
@@ -23,6 +24,19 @@ def codex(ts, text, kind='task_complete'):
 
 
 d = tempfile.mkdtemp()
+# Two advisors can watch the same transcript without consuming each other's replies.
+script = Path(d) / 'crew.py'
+shutil.copyfile(Path(__file__).with_name('crew.py'), script)
+w(Path(d) / 'shared.jsonl', [codex('1', 'shared answer')])
+for name in ('East', 'West'):
+    folder = Path(d) / name
+    folder.mkdir()
+    (folder / 'crew.py').symlink_to('../crew.py')
+    (folder / 'roster.json').write_text(json.dumps({'sessions': {'A': ['codex', 'shared.jsonl']}}))
+    run = [sys.executable, 'crew.py']
+    assert b'shared answer' in subprocess.check_output(run, cwd=folder, env={'HOME': d})
+    assert not subprocess.check_output(run, cwd=folder, env={'HOME': d})
+
 p = os.path.join(d, 'c.jsonl')
 w(p, [claude('1', 'old'), claude('2', 'mid'), claude('3', 'tool', 'tool_use'), claude('4', 'sub', side=True)], 'w')
 st = {}
