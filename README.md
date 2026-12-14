@@ -61,7 +61,9 @@ paths from Git locally.
 
 ## When Number One wakes
 
-Codex marks each finished turn, so every Codex reply wakes Number One. A Claude agent that hands work to helper agents first writes a short reply, such as "Started three reviewers", then goes idle until the helpers report back. That reply looks finished but isn't, so the watcher holds it and wakes Number One once the helpers are done and the Claude agent gives the real answer. If you ask the Claude agent something in the meantime, the answer still comes through right away. The watcher only knows about helpers and background jobs started through Claude Code's own tools.
+Codex marks each finished turn, so the watcher can skip its progress updates. Claude Code can mark "Started three reviewers" as a finished reply too. While helpers run, the watcher holds those replies. When Claude reports back after the helpers finish, Number One gets only the latest reply, not the backlog. Direct answers to follow-up questions still come through. The watcher only knows about helpers and background jobs started through Claude Code's own tools.
+
+**Why skip progress updates?** We sampled 50 exchanges with progress updates. The updates alone contained more text than the final replies. Two AI reviewers flagged four details missing from the replies that could have changed Number One's advice. Three reached Number One later. We didn't study mid-turn interruptions. (Aster, December 2026)
 
 On an X11 desktop, the name buttons use `xdotool` and Python GTK 3 bindings. Match each agent's window title to the agent's name in your roster; `colors` in the roster sets each name's popup dot. Terminal output works without either dependency.
 
