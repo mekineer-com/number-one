@@ -26,7 +26,7 @@ One advisor can follow several projects. For a second advisor, repeat the setup 
 
 The watcher's output includes your messages, so Number One reads both sides of each conversation. Only follow conversations you're comfortable sharing with Number One. The watcher itself makes no network calls. Its local roster, reading position, held replies, and notification log are excluded from Git.
 
-**Upgrading from a roster in the clone root?** Stop the watcher. Move your existing `roster.json`, `state.json` and optional `notify.log` into the new folder instead of copying the example. Starting Claude there doesn't move its old conversation or memories. Update the advisor's transcript path in the roster before re-enrolling it in shared chat.
+**Upgrading from a roster in the clone root?** Stop the watcher. Move your existing `roster.json`, `state.json` and optional `notify.log` into the new folder instead of copying the example. Starting Claude there doesn't move its old conversation or memories. Update the advisor's transcript path in the roster. **Shared chat won't receive the advisor's replies until you re-enroll it from its folder.** Re-enroll after moving or renaming that folder, too.
 
 ## Shared project conversation
 
