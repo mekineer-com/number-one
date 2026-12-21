@@ -50,7 +50,8 @@ short catch-up.
 
 Run `python3 ../chat.py unread Builder` to read what Builder missed. Each agent
 has its own place in the conversation. Notifications don't mark messages read.
-The command skips Builder's replies and prompts addressed to Builder. It prints
+The command skips Builder's replies and prompts addressed to Builder. Joining
+or upgrading starts with the latest six messages from others. It prints
 up to six messages, oldest first, and says when there are more. Use `tail`
 to reread messages without moving that place.
 
@@ -79,7 +80,7 @@ Enroll each project, then enroll the advisor. Prefix a message to or from the ad
 such as `AC:`. Only that project's log gets the message, without the tag.
 Untagged exchanges stay out of both logs.
 
-Edit the shared file in any text editor. Keep the message numbers intact.
+Edit the shared file in any text editor while the crew is idle. Keep the message numbers intact.
 At #2100, the first 2,000 numbers move to `_archive/doc-versions/CHAT-1-2000.md`.
 At #4100 the next 2,000 move, and so on. The latest 100 stay in `CHAT.md`.
 `unread` points to the archive if you fell behind. Both paths are excluded

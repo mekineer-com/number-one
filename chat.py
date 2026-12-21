@@ -54,32 +54,52 @@ def append(path, number, author, text):
             log.seek(-1, os.SEEK_END)
             log.write(b"\n" if log.read(1) == b"\n" else b"\n\n")
         log.write(f"#{number} {author}: {text}\n".encode("utf-8"))
-    if number > BLOCK and number % BLOCK == KEEP:
-        archive(path, number - KEEP)
+    if number >= BLOCK + KEEP:
+        try:
+            archive(path, number)
+        except (OSError, ValueError) as error:
+            # The message is already written. Finish the hook and retry next time.
+            print(f"crew chat: archive deferred: {error}", file=sys.stderr)
 
 
 def archive_path(path, end):
     return path.parent / "_archive/doc-versions" / f"CHAT-{end - BLOCK + 1}-{end}.md"
 
 
-def archive(path, end):
-    """Split under the same lock as append. Preserve hand edits byte for byte."""
+def archive(path, number):
+    """Move overdue blocks under the same lock as append."""
+    first = next(entries(path), (number,))[0]
+    end = ((first - 1) // BLOCK + 1) * BLOCK
+    while end + KEEP <= number:
+        split_archive(path, end)
+        end += BLOCK
+
+
+def split_archive(path, end):
     data = path.read_bytes()
     split = next((m.start() for m in re.finditer(rb"^#([1-9][0-9]*) [^:\n]+: ", data, re.M)
                   if int(m[1]) > end), 0)
     if not split:
         return
-    keep_local(path.parent)
     dest = archive_path(path, end)
+    keep_local(path.parent, dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=path.parent) as staging:
         tmp = Path(staging) / path.name
         tmp.write_bytes(data[split:])
-        with dest.open("xb") as out:
-            out.write(data[:split])
+        block = Path(staging) / dest.name
+        block.write_bytes(data[:split])
+        if not dest.exists() or dest.read_bytes() != data[:split]:
+            os.link(block, dest)  # Publish complete bytes without replacing an existing file.
         if path.read_bytes() != data:
             raise ValueError(f"{path} changed during archiving; kept both files")
         tmp.replace(path)
+
+
+def catch_up(rows, name, chat):
+    own = {name, f"{chat['user']} \u2192 {name}"}
+    previous = [n for n, author in rows if author not in own]
+    return previous[-MAX_REFS:][0] - 1 if previous else 0
 
 
 def unread(name):
@@ -87,16 +107,19 @@ def unread(name):
         chat = state["chats"][name]
         root = chat["project"]
         path = Path(root) / "CHAT.md"
-        cursor = chat.get("read", chat["announced"])
         if not path.exists():
             return
         text = path.read_text(encoding="utf-8", errors="replace")
         rows = list(ENTRY.finditer(text))
+        cursor = chat.get("read")
+        if cursor is None:
+            cursor = catch_up(((int(m[1]), m[2]) for m in rows), name, chat)
         own = {name, f"{chat['user']} \u2192 {name}"}
         pending = [i for i, m in enumerate(rows) if int(m[1]) > cursor and m[2] not in own]
-        end = (state["last"][root] - KEEP) // BLOCK * BLOCK
-        if cursor < end and (older := archive_path(path, end)).exists():
-            print(f"Earlier messages through #{end} are in {older}.")
+        for end in range((cursor // BLOCK + 1) * BLOCK, state["last"][root] - KEEP + 1, BLOCK):
+            older = archive_path(path, end)
+            if older.exists():
+                print(f"Earlier messages: {older}")
         for pos, i in enumerate(pending[:MAX_REFS]):
             stop = rows[i + 1].start() if i + 1 < len(rows) else len(text)
             if pos:
@@ -109,7 +132,6 @@ def unread(name):
             cursor = max(cursor, int(rows[-1][1]))
         sys.stdout.flush()
         chat["read"] = cursor
-        chat["announced"] = max(cursor, chat["announced"])
         save(state)
 
 
@@ -205,9 +227,11 @@ def hook(provider, event):
         state["last"][root] = number
         refs = []
         if prompt and not chat["advisor"]:
-            chat.setdefault("read", chat["announced"])
+            if "read" not in chat:
+                chat["read"] = catch_up(rows, name, chat)
+            since = max(chat["announced"], chat["read"])
             refs = [f"#{n} {author}" for n, author in rows
-                    if n > chat["announced"] and author != name][-MAX_REFS:]
+                    if n > since and author != name][-MAX_REFS:]
             chat["announced"] = number
         save(state)
     if refs:
@@ -216,7 +240,7 @@ def hook(provider, event):
         return {"hookSpecificOutput": {"hookEventName": kind, "additionalContext": context}}
 
 
-def keep_local(root):
+def keep_local(root, archive=None):
     def git(*args):
         return subprocess.run(["git", "-C", str(root), *args], stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL, text=True)
@@ -237,6 +261,8 @@ def keep_local(root):
             f.write("\n" + "\n".join(missing) + "\n")
     if git("check-ignore", "-q", "--", "CHAT.md").returncode:
         raise ValueError("Git does not ignore CHAT.md. Check the project's ignore rules.")
+    if archive and git("check-ignore", "-q", "--", str(archive)).returncode:
+        raise ValueError(f"Git does not ignore {archive}")
 
 
 def enroll(root, names, roster_path):
@@ -262,10 +288,10 @@ def enroll(root, names, roster_path):
         raise ValueError("Two roster names resolve to the same session.")
     keep_local(root)
     with locked_state() as state:
-        last = max(state["last"].get(str(root), 0),
-                   max((n for n, _ in entries(root / "CHAT.md")), default=0))
+        rows = list(entries(root / "CHAT.md"))
+        last = max(state["last"].get(str(root), 0), max((n for n, _ in rows), default=0))
         for name, chat in chats.items():
-            binding = dict(chat, announced=0, read=max(0, last - MAX_REFS))
+            binding = dict(chat, announced=0, read=catch_up(rows, name, chat))
             for old_name, old in list(state["chats"].items()):
                 if (chat["provider"], chat["session"]) == (old["provider"], old["session"]):
                     if old["advisor"] != chat["advisor"]:

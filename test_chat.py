@@ -124,6 +124,50 @@ class ChatTest(unittest.TestCase):
         self.assertTrue((project / "_archive/doc-versions/CHAT-2001-4000.md").exists())
         self.assertEqual(git("status", "--short"), "")
 
+    def test_overdue_archive_never_overwrites_and_points_to_both_blocks(self):
+        chat = self.enroll("alpha", "Builder", "Reviewer")
+        archive = chat.parent / "_archive/doc-versions/CHAT-1-2000.md"
+        archive.parent.mkdir(parents=True)
+        archive.write_text("already exists")
+        chat.write_text("#2000 Reviewer: one\n\n#2099 Builder: two\n")
+        self.stop("Reviewer", "three")
+        self.assertEqual(archive.read_text(), "already exists")
+        archive.unlink()
+        self.stop("Reviewer", "four")
+        self.assertEqual(archive.read_text(), "#2000 Reviewer: one\n\n")
+        with chat.open("a") as log:
+            log.write("\n#4099 Reviewer: five\n")
+        self.stop("Reviewer", "six")
+        page = self.run_chat("unread", "Builder")
+        self.assertIn("CHAT-1-2000.md", page)
+        self.assertIn("CHAT-2001-4000.md", page)
+        self.assertIn("#4100 Reviewer: six", page)
+
+    def test_existing_enrollment_starts_with_the_announced_catch_up(self):
+        chat = self.enroll("alpha", "Builder")
+        state = Path(self.env["CREW_CHAT_STATE"])
+        data = json.loads(state.read_text())
+        del data["chats"]["Builder"]["read"]
+        state.write_text(json.dumps(data))
+        chat.write_text("".join(f"#{n} Reviewer: note\n" for n in range(1, 11)))
+        self.prompt("Builder", "catch up", ", ".join(f"#{n} Reviewer" for n in range(5, 11)))
+        page = self.run_chat("unread", "Builder")
+        self.assertTrue(page.startswith("#5 Reviewer"))
+        self.assertIn("#10 Reviewer", page)
+
+    def test_old_notifications_do_not_mark_messages_read(self):
+        chat = self.enroll("alpha", "Builder")
+        state = Path(self.env["CREW_CHAT_STATE"])
+        data = json.loads(state.read_text())
+        del data["chats"]["Builder"]["read"]
+        data["chats"]["Builder"]["announced"] = 8
+        state.write_text(json.dumps(data))
+        chat.write_text("#1 Reviewer: earlier\n" + "".join(f"#{n} Builder: mine\n" for n in range(2, 9)))
+        self.assertEqual(self.run_chat("unread", "Builder"), "#1 Reviewer: earlier\n")
+        self.run_chat("leave", "Builder")
+        self.run_chat("enroll", str(chat.parent), "Builder")
+        self.assertEqual(self.run_chat("unread", "Builder"), "#1 Reviewer: earlier\n")
+
     def test_pinned_wildcard_and_heartbeat_keep_unread_refs(self):
         advisor_dir = self.root / ".claude/projects/Advisor"
         pinned = advisor_dir / f"{self.sessions['Advisor'][1]}.jsonl"
