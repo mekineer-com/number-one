@@ -27,6 +27,7 @@ class ChatTest(unittest.TestCase):
             "HOME": str(self.root),
             "CREW_CHAT_STATE": str(self.root / "state.json"),
             "CREW_CHAT_ROSTER": str(roster),
+            "GIT_CEILING_DIRECTORIES": str(self.root),
         }
         sessions = {}
         for name, provider in (("Advisor", "claude"), ("Builder", "codex"),
@@ -46,14 +47,24 @@ class ChatTest(unittest.TestCase):
             "user": "Marcos", "advisor": "Advisor", "sessions": sessions,
         }))
 
-    def run_chat(self, *args, payload=None):
+    def run_chat(self, *args, payload=None, error=None):
         result = subprocess.run(
             [sys.executable, "-B", str(CHAT), *args],
             input=json.dumps(payload) if payload is not None else "",
             text=True, capture_output=True, cwd=self.root, env=self.env, timeout=5,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        if error:
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(error, result.stderr)
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
+
+    def set_archive_dir(self, folder):
+        roster = self.root / "roster.json"
+        config = json.loads(roster.read_text())
+        config["chat_archive_dir"] = folder
+        roster.write_text(json.dumps(config))
 
     def enroll(self, project, *names):
         path = self.root / project
@@ -119,10 +130,68 @@ class ChatTest(unittest.TestCase):
             return subprocess.check_output(["git", "-C", str(project), *args], env=self.env, text=True)
         git("init", "-q")
         self.run_chat("enroll", str(project), "Builder")
+        git("check-ignore", "-q", "_archive/doc-versions/CHAT-1-2000.md")
+        self.set_archive_dir("notes/chat history")
+        self.run_chat("enroll", str(project), "Builder")
+        block = "notes/chat history/CHAT-2001-4000.md"
+        git("check-ignore", "-q", block)
         (project / "CHAT.md").write_text("#4000 Reviewer: earlier\n\n#4099 Builder: recent\n")
         self.stop("Builder", "new")
-        self.assertTrue((project / "_archive/doc-versions/CHAT-2001-4000.md").exists())
+        self.assertTrue((project / block).exists())
         self.assertEqual(git("status", "--short"), "")
+        (project / "notes/chat history/notes.md").touch()
+        self.assertIn("notes.md", git("status", "--short", "-uall"))
+
+    def test_archive_follows_project_not_agent_or_live_roster(self):
+        roster = self.root / "roster.json"
+        config = json.loads(roster.read_text())
+        config["advisor_projects"] = {"A": "alpha", "B": "beta"}
+        alpha = self.enroll("alpha", "Advisor")
+        roster.write_text(json.dumps(dict(config, chat_archive_dir="notes/chat history")))
+        beta = self.enroll("beta", "Builder")
+        block = beta.parent / "notes/chat history/CHAT-1-2000.md"
+        roster.write_text(json.dumps(config))
+        self.run_chat("enroll", str(beta.parent), "Reviewer")
+        for path in (alpha, beta):
+            path.write_text("#2000 Builder: old\n\n#2099 Builder: recent\n")
+        self.stop("Advisor", "B: routed")
+        self.stop("Advisor", "A: home")
+        self.assertTrue((alpha.parent / "_archive/doc-versions/CHAT-1-2000.md").exists())
+        self.assertEqual(block.read_text(), "#2000 Builder: old\n\n")
+        for name in ("Builder", "Reviewer"):
+            self.assertIn(f"Earlier messages: {block}", self.run_chat("unread", name))
+
+    def test_switch_archive_requires_moving_old_blocks(self):
+        chat = self.enroll("alpha", "Builder")
+        state = self.root / "state.json"
+        legacy = json.loads(state.read_text())
+        legacy.pop("archives", None)
+        state.write_text(json.dumps(legacy))
+        chat.write_text("#2000 Builder: old\n\n#2099 Builder: recent\n")
+        self.stop("Builder", "new")
+        old = chat.parent / "_archive/doc-versions/CHAT-1-2000.md"
+        self.set_archive_dir("history")
+        before = state.read_bytes()
+        self.run_chat("enroll", str(chat.parent), "Reviewer", error=str(old.parent))
+        self.assertEqual(state.read_bytes(), before)
+        new = chat.parent / "history" / old.name
+        new.parent.mkdir()
+        old.rename(new)
+        (old.parent / "CHAT-meeting-notes.md").touch()
+        self.run_chat("enroll", str(chat.parent), "Reviewer")
+        self.assertIn(str(new), self.run_chat("unread", "Builder"))
+
+    def test_bad_archive_folder_does_not_enroll(self):
+        project = self.root / "alpha"
+        project.mkdir()
+        (project / "file").touch()
+        (project / "link").symlink_to(self.root)
+        for folder in (None, "", " ", ".", "/tmp", "~/chat", "a/../b", ".git", "CHAT.md",
+                       "bad\nrule", "logs/*", "file/sub", "link/out"):
+            with self.subTest(folder=folder):
+                self.set_archive_dir(folder)
+                self.run_chat("enroll", str(project), "Builder", error="chat_archive_dir")
+                self.assertFalse((self.root / "state.json").exists())
 
     def test_overdue_archive_never_overwrites_and_points_to_both_blocks(self):
         chat = self.enroll("alpha", "Builder", "Reviewer")

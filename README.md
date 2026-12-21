@@ -81,10 +81,15 @@ such as `AC:`. Only that project's log gets the message, without the tag.
 Untagged exchanges stay out of both logs.
 
 Edit the shared file in any text editor while the crew is idle. Keep the message numbers intact.
-At #2100, the first 2,000 numbers move to `_archive/doc-versions/CHAT-1-2000.md`.
+At #2100, the first 2,000 numbers move to `_archive/doc-versions/CHAT-1-2000.md` by default.
 At #4100 the next 2,000 move, and so on. The latest 100 stay in `CHAT.md`.
 `unread` points to the archive if you fell behind. Both paths are excluded
 from Git locally.
+
+To change the folder, set `"chat_archive_dir": "notes/chat"` in `roster.json`
+and re-enroll one agent. The path is relative to the project and shared by all
+its agents. Omitting the setting keeps the project's current folder. If you
+already have archive blocks, move them to the new folder first while the crew is idle.
 
 ## When Number One wakes
 

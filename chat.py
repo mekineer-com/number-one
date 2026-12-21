@@ -20,6 +20,7 @@ ENTRY = re.compile(r"^#([1-9][0-9]*) ([^:\n]+): ", re.M)
 MAX_REFS = 6
 BLOCK = 2000
 KEEP = 100
+DEFAULT_ARCHIVE = "_archive/doc-versions"
 
 
 @contextmanager
@@ -48,7 +49,7 @@ def entries(path):
         pass
 
 
-def append(path, number, author, text):
+def append(path, number, author, text, folder):
     with path.open("a+b") as log:
         if log.tell():
             log.seek(-1, os.SEEK_END)
@@ -56,32 +57,35 @@ def append(path, number, author, text):
         log.write(f"#{number} {author}: {text}\n".encode("utf-8"))
     if number >= BLOCK + KEEP:
         try:
-            archive(path, number)
+            archive(path, number, folder)
         except (OSError, ValueError) as error:
             # The message is already written. Finish the hook and retry next time.
             print(f"crew chat: archive deferred: {error}", file=sys.stderr)
 
 
-def archive_path(path, end):
-    return path.parent / "_archive/doc-versions" / f"CHAT-{end - BLOCK + 1}-{end}.md"
+def archive_folder(state, root):
+    return Path(root) / state.get("archives", {}).get(str(root), DEFAULT_ARCHIVE)
 
 
-def archive(path, number):
+def archive_path(folder, end):
+    return folder / f"CHAT-{end - BLOCK + 1}-{end}.md"
+
+
+def archive(path, number, folder):
     """Move overdue blocks under the same lock as append."""
     first = next(entries(path), (number,))[0]
     end = ((first - 1) // BLOCK + 1) * BLOCK
     while end + KEEP <= number:
-        split_archive(path, end)
+        split_archive(path, end, archive_path(folder, end))
         end += BLOCK
 
 
-def split_archive(path, end):
+def split_archive(path, end, dest):
     data = path.read_bytes()
     split = next((m.start() for m in re.finditer(rb"^#([1-9][0-9]*) [^:\n]+: ", data, re.M)
                   if int(m[1]) > end), 0)
     if not split:
         return
-    dest = archive_path(path, end)
     keep_local(path.parent, dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=path.parent) as staging:
@@ -116,8 +120,9 @@ def unread(name):
             cursor = catch_up(((int(m[1]), m[2]) for m in rows), name, chat)
         own = {name, f"{chat['user']} \u2192 {name}"}
         pending = [i for i, m in enumerate(rows) if int(m[1]) > cursor and m[2] not in own]
+        folder = archive_folder(state, root)
         for end in range((cursor // BLOCK + 1) * BLOCK, state["last"][root] - KEEP + 1, BLOCK):
-            older = archive_path(path, end)
+            older = archive_path(folder, end)
             if older.exists():
                 print(f"Earlier messages: {older}")
         for pos, i in enumerate(pending[:MAX_REFS]):
@@ -223,7 +228,7 @@ def hook(provider, event):
         rows = list(entries(path))
         number = max(state["last"].get(root, 0), max((n for n, _ in rows), default=0)) + 1
         author = f"{chat['user']} \u2192 {name}" if prompt else name
-        append(path, number, author, text)
+        append(path, number, author, text, archive_folder(state, root))
         state["last"][root] = number
         refs = []
         if prompt and not chat["advisor"]:
@@ -240,7 +245,14 @@ def hook(provider, event):
         return {"hookSpecificOutput": {"hookEventName": kind, "additionalContext": context}}
 
 
-def keep_local(root, archive=None):
+def keep_local(root, archive):
+    folder = archive.parent.relative_to(root)
+    current = root
+    for part in folder.parts:
+        current /= part
+        if current.is_symlink() or (current.exists() and not current.is_dir()):
+            raise ValueError(f"chat_archive_dir needs a real directory: {current}")
+
     def git(*args):
         return subprocess.run(["git", "-C", str(root), *args], stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL, text=True)
@@ -253,7 +265,7 @@ def keep_local(root, archive=None):
     prefix, filename = result.stdout.splitlines()
     exclude = Path(filename)
     rules = ["/" + glob.escape(prefix) + name for name in
-             ("CHAT.md", "_archive/CHAT*.md", "_archive/doc-versions/CHAT-*.md")]
+             ("CHAT.md", "_archive/CHAT*.md", f"{folder}/CHAT-*.md")]
     existing = exclude.read_text().splitlines() if exclude.exists() else []
     missing = [rule for rule in rules if rule not in existing]
     if missing:
@@ -261,8 +273,26 @@ def keep_local(root, archive=None):
             f.write("\n" + "\n".join(missing) + "\n")
     if git("check-ignore", "-q", "--", "CHAT.md").returncode:
         raise ValueError("Git does not ignore CHAT.md. Check the project's ignore rules.")
-    if archive and git("check-ignore", "-q", "--", str(archive)).returncode:
+    if git("check-ignore", "-q", "--", str(archive)).returncode:
         raise ValueError(f"Git does not ignore {archive}")
+
+
+def configure_archive(state, root, roster):
+    old = archive_folder(state, root)
+    value = roster.get("chat_archive_dir", str(old.relative_to(root)))
+    if not isinstance(value, str) or not value.isprintable() or value != value.strip():
+        raise ValueError("chat_archive_dir must be a string without control characters or outer spaces.")
+    relative = Path(value)
+    if (not relative.parts or relative.is_absolute() or value.startswith("~")
+            or any(c in value for c in ":\\*?[]")
+            or any(part in ("..", ".git", "CHAT.md") for part in relative.parts)):
+        raise ValueError("chat_archive_dir must be a relative folder inside the project.")
+    folder = root / relative
+    if folder != old and old.is_dir():
+        if any(re.fullmatch(r"CHAT-\d+-\d+\.md", p.name) for p in old.iterdir()):
+            raise ValueError(f"Move the chat archives from {old} to {folder} before re-enrolling.")
+    keep_local(root, archive_path(folder, BLOCK))
+    state.setdefault("archives", {})[str(root)] = str(relative)
 
 
 def enroll(root, names, roster_path):
@@ -286,7 +316,6 @@ def enroll(root, names, roster_path):
             chats[name]["roster"] = str(roster_path.absolute())
     if len({(chat["provider"], chat["session"]) for chat in chats.values()}) != len(chats):
         raise ValueError("Two roster names resolve to the same session.")
-    keep_local(root)
     with locked_state() as state:
         rows = list(entries(root / "CHAT.md"))
         last = max(state["last"].get(str(root), 0), max((n for n, _ in rows), default=0))
@@ -300,6 +329,7 @@ def enroll(root, names, roster_path):
                         binding = {**old, **chat}
                     del state["chats"][old_name]
             state["chats"][name] = binding
+        configure_archive(state, root, roster)
         state["last"][str(root)] = last
         save(state)
     for name, chat in chats.items():

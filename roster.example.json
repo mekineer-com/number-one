@@ -1,6 +1,7 @@
 {
   "advisor": "Number One",
   "user": "Sam",
+  "chat_archive_dir": "_archive/doc-versions",
   "sessions": {
     "Reviewer": ["claude", ".claude/projects/-home-example-project/REVIEW-SESSION-ID.jsonl"],
     "Builder": ["codex", ".codex/sessions/*/*/*/rollout-*-BUILD-SESSION-ID.jsonl"]
