@@ -6,16 +6,20 @@ import glob
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 STATE = Path(os.environ.get("CREW_CHAT_STATE", Path.home() / ".local/state/crew-chat/state.json"))
 SESSION = re.compile(r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$", re.I)
-ENTRY = re.compile(r"^#([1-9][0-9]*) ([^:\n]+): ")
+ENTRY = re.compile(r"^#([1-9][0-9]*) ([^:\n]+): ", re.M)
 MAX_REFS = 6
+BLOCK = 2000
+KEEP = 100
 
 
 @contextmanager
@@ -50,6 +54,63 @@ def append(path, number, author, text):
             log.seek(-1, os.SEEK_END)
             log.write(b"\n" if log.read(1) == b"\n" else b"\n\n")
         log.write(f"#{number} {author}: {text}\n".encode("utf-8"))
+    if number > BLOCK and number % BLOCK == KEEP:
+        archive(path, number - KEEP)
+
+
+def archive_path(path, end):
+    return path.parent / "_archive/doc-versions" / f"CHAT-{end - BLOCK + 1}-{end}.md"
+
+
+def archive(path, end):
+    """Split under the same lock as append. Preserve hand edits byte for byte."""
+    data = path.read_bytes()
+    split = next((m.start() for m in re.finditer(rb"^#([1-9][0-9]*) [^:\n]+: ", data, re.M)
+                  if int(m[1]) > end), 0)
+    if not split:
+        return
+    keep_local(path.parent)
+    dest = archive_path(path, end)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as staging:
+        tmp = Path(staging) / path.name
+        tmp.write_bytes(data[split:])
+        with dest.open("xb") as out:
+            out.write(data[:split])
+        if path.read_bytes() != data:
+            raise ValueError(f"{path} changed during archiving; kept both files")
+        tmp.replace(path)
+
+
+def unread(name):
+    with locked_state() as state:
+        chat = state["chats"][name]
+        root = chat["project"]
+        path = Path(root) / "CHAT.md"
+        cursor = chat.get("read", chat["announced"])
+        if not path.exists():
+            return
+        text = path.read_text(encoding="utf-8", errors="replace")
+        rows = list(ENTRY.finditer(text))
+        own = {name, f"{chat['user']} \u2192 {name}"}
+        pending = [i for i, m in enumerate(rows) if int(m[1]) > cursor and m[2] not in own]
+        end = (state["last"][root] - KEEP) // BLOCK * BLOCK
+        if cursor < end and (older := archive_path(path, end)).exists():
+            print(f"Earlier messages through #{end} are in {older}.")
+        for pos, i in enumerate(pending[:MAX_REFS]):
+            stop = rows[i + 1].start() if i + 1 < len(rows) else len(text)
+            if pos:
+                print()
+            print(text[rows[i].start():stop].rstrip())
+        if len(pending) > MAX_REFS:
+            print(f"{len(pending) - MAX_REFS} more; run unread again.")
+            cursor = int(rows[pending[MAX_REFS - 1]][1])
+        elif rows:
+            cursor = max(cursor, int(rows[-1][1]))
+        sys.stdout.flush()
+        chat["read"] = cursor
+        chat["announced"] = max(cursor, chat["announced"])
+        save(state)
 
 
 def claude_reply_ready(chat, event):
@@ -144,14 +205,14 @@ def hook(provider, event):
         state["last"][root] = number
         refs = []
         if prompt and not chat["advisor"]:
+            chat.setdefault("read", chat["announced"])
             refs = [f"#{n} {author}" for n, author in rows
                     if n > chat["announced"] and author != name][-MAX_REFS:]
             chat["announced"] = number
         save(state)
     if refs:
         context = "CHAT.md: " + ", ".join(refs)
-        if event.get("cwd") != root:
-            context += f"\nRead the relevant entries in {path}."
+        context += "\n" + shlex.join(["python3", str(Path(__file__).resolve()), "unread", name])
         return {"hookSpecificOutput": {"hookEventName": kind, "additionalContext": context}}
 
 
@@ -167,7 +228,8 @@ def keep_local(root):
         raise ValueError("Untrack CHAT.md before enrolling this project.")
     prefix, filename = result.stdout.splitlines()
     exclude = Path(filename)
-    rules = ["/" + glob.escape(prefix) + name for name in ("CHAT.md", "_archive/CHAT*.md")]
+    rules = ["/" + glob.escape(prefix) + name for name in
+             ("CHAT.md", "_archive/CHAT*.md", "_archive/doc-versions/CHAT-*.md")]
     existing = exclude.read_text().splitlines() if exclude.exists() else []
     missing = [rule for rule in rules if rule not in existing]
     if missing:
@@ -203,7 +265,7 @@ def enroll(root, names, roster_path):
         last = max(state["last"].get(str(root), 0),
                    max((n for n, _ in entries(root / "CHAT.md")), default=0))
         for name, chat in chats.items():
-            binding = dict(chat, announced=0)
+            binding = dict(chat, announced=0, read=max(0, last - MAX_REFS))
             for old_name, old in list(state["chats"].items()):
                 if (chat["provider"], chat["session"]) == (old["provider"], old["session"]):
                     if old["advisor"] != chat["advisor"]:
@@ -227,11 +289,14 @@ def main():
     add.add_argument("project", type=Path)
     add.add_argument("names", nargs="+")
     commands.add_parser("leave", help="stop sharing without removing past entries").add_argument("names", nargs="+")
+    commands.add_parser("unread", help="read the next shared messages for an enrolled agent").add_argument("name")
     commands.add_parser("hook").add_argument("provider", choices=("claude", "codex"))
     args = parser.parse_args()
     try:
         if args.command == "enroll":
             enroll(args.project, args.names, args.roster)
+        elif args.command == "unread":
+            unread(args.name)
         elif args.command == "leave":
             with locked_state() as state:
                 for name in args.names:

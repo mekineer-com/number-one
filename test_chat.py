@@ -80,6 +80,50 @@ class ChatTest(unittest.TestCase):
     def stop(self, name, text, **data):
         self.assertEqual(self.hook(name, "Stop", last_assistant_message=text, **data), "")
 
+    def test_unread_is_not_announced_or_shared_between_readers(self):
+        chat = self.enroll("alpha", "Builder", "Observer", "Reviewer")
+        self.stop("Reviewer", "one")
+        self.prompt("Builder", "already heard", "#1 Reviewer")
+        self.stop("Builder", "already said")
+        self.prompt("Reviewer", "to another agent", "#2 Marcos \u2192 Builder, #3 Builder")
+        self.assertEqual(self.run_chat("unread", "Builder"),
+                         "#1 Reviewer: one\n\n#4 Marcos \u2192 Reviewer: to another agent\n")
+        self.prompt("Builder", "no repeat")
+        self.assertEqual(self.run_chat("unread", "Builder"), "")
+        self.assertIn("#3 Builder: already said", self.run_chat("unread", "Observer"))
+        self.run_chat("enroll", str(chat.parent), "Builder")
+        self.assertEqual(self.run_chat("unread", "Builder"), "")
+
+    def test_archive_keeps_last_hundred_and_unread_pages(self):
+        chat = self.enroll("alpha", "Builder", "Reviewer")
+        archive = chat.parent / "_archive/doc-versions/CHAT-1-2000.md"
+        old = b"#1999 Reviewer: edited\xff\ncontinued\n"
+        kept = b"".join(f"#{n} Reviewer: note {n}\n\n".encode() for n in range(2001, 2100))
+        chat.write_bytes(old + b"\n#2000 Reviewer: boundary\n\n" + kept.rstrip() + b"\n")
+        self.assertFalse(archive.exists())
+        self.stop("Reviewer", "new")
+        self.assertEqual(archive.read_bytes(), old + b"\n#2000 Reviewer: boundary\n\n")
+        self.assertEqual(chat.read_bytes(), kept + b"#2100 Reviewer: new\n")
+        page = self.run_chat("unread", "Builder")
+        self.assertIn(archive.name, page)
+        self.assertIn("#2006 Reviewer: note 2006", page)
+        self.assertNotIn("#2007", page)
+        self.assertIn("more", page.lower())
+        self.assertTrue(self.run_chat("unread", "Builder").startswith("#2007 "))
+        self.prompt("Builder", "caught up", ", ".join(f"#{n} Reviewer" for n in range(2095, 2101)))
+
+    def test_git_excludes_archived_chat(self):
+        project = self.root / "alpha"
+        project.mkdir()
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(project), *args], env=self.env, text=True)
+        git("init", "-q")
+        self.run_chat("enroll", str(project), "Builder")
+        (project / "CHAT.md").write_text("#4000 Reviewer: earlier\n\n#4099 Builder: recent\n")
+        self.stop("Builder", "new")
+        self.assertTrue((project / "_archive/doc-versions/CHAT-2001-4000.md").exists())
+        self.assertEqual(git("status", "--short"), "")
+
     def test_pinned_wildcard_and_heartbeat_keep_unread_refs(self):
         advisor_dir = self.root / ".claude/projects/Advisor"
         pinned = advisor_dir / f"{self.sessions['Advisor'][1]}.jsonl"

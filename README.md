@@ -46,7 +46,14 @@ An enrolled chat adds future prompts and final replies to the project's
 `CHAT.md`, with a blank line between messages, without waking anyone. On your
 next prompt the agent gets up to six new message numbers and authors, newest
 entries only, excluding its own replies. Joining an existing chat gives the same
-short catch-up. Older entries stay in the file and aren't queued for later prompts.
+short catch-up.
+
+Run `python3 ../chat.py unread Builder` to read what Builder missed. Each agent
+has its own place in the conversation. Notifications don't mark messages read.
+The command skips Builder's replies and prompts addressed to Builder. It prints
+up to six messages, oldest first, and says when there are more. Use `tail`
+to reread messages without moving that place.
+
 The advisor contributes to `CHAT.md` but receives no references,
 since the watcher already supplies its context. Background task notices
 and the advisor's `(quiet)` aren't shared. Other Claude chats skip progress
@@ -73,9 +80,10 @@ such as `AC:`. Only that project's log gets the message, without the tag.
 Untagged exchanges stay out of both logs.
 
 Edit the shared file in any text editor. Keep the message numbers intact.
-Archive it as `_archive/CHAT-*.md` after everyone has caught up: numbering
-continues, but only the active file is announced. Enrolling excludes these
-paths from Git locally.
+At #2100, the first 2,000 numbers move to `_archive/doc-versions/CHAT-1-2000.md`.
+At #4100 the next 2,000 move, and so on. The latest 100 stay in `CHAT.md`.
+`unread` points to the archive if you fell behind. Both paths are excluded
+from Git locally.
 
 ## When Number One wakes
 
