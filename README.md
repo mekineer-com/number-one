@@ -102,20 +102,15 @@ from another agent's session. While catching up, he read the watcher's
 saved report and the same discussion in `CHAT.md`. Claude Code blocked
 his next reply too.
 
-Before asking your advisor to catch up, stop the watcher and check:
+Stop the watcher and wait until the crew is idle.
 
-- **What's waiting?** The watcher reads the other agents' conversations
-  directly, even if you edited `CHAT.md`. In the advisor's folder, run
-  `python3 crew.py --peek` to see pending messages. If you want to handle
-  **all** of them yourself, run `python3 crew.py` in your own terminal while
-  the crew is idle. It prints the messages once and marks them read.
-- **What was already delivered?** Look at the files the advisor read
-  after restarting. An old job's output or a temporary copy of the chat
-  can still exist even if the watcher has nothing new. Move stale copies
-  to your private backup.
-- **What's shared?** If the team wants to remove an exchange from
-  `CHAT.md`, wait until everyone is idle. Back up the file, remove the
-  complete entries and leave the remaining numbers alone.
+1. To clear the entire backlog, run `python3 crew.py` in your own terminal
+   from the advisor's folder. It prints pending messages and marks them
+   read instead of sending them to the advisor.
+2. Move saved watcher reports and temporary chat copies containing the
+   unwanted exchange to your private backup.
+3. If the team wants the exchange removed from `CHAT.md` too, back up the
+   file, delete those entries and leave the remaining numbers alone.
 
 Talk to your advisor directly first. Once the conversation is back where
 you want it, ask the advisor to watch the crew again.
