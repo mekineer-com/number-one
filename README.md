@@ -93,17 +93,15 @@ already have archive blocks, move them to the new folder first while the crew is
 
 ## When your advisor stops answering even simple questions
 
-During a discussion about recovering a lost account, Claude Code started
-blocking our advisor's replies. Even "Are you there?" went unanswered.
-We [restored his session to the last reply before that discussion](https://github.com/mekineer-com/session-survivor/blob/main/totalitarian-survivor.md).
+If the problem began during a particular discussion, stop the watcher
+and wait until the crew is idle. [Restore the advisor's session to the
+last reply before that discussion](https://github.com/mekineer-com/session-survivor/blob/main/totalitarian-survivor.md).
 
-Stop the watcher and wait until the crew is idle. Back up each file
-before editing it.
+Check these files for copies of the discussion. Back up each file before editing it.
 
 - `CHAT.md`: Remove the shared messages. Don't renumber the rest.
 - `tasks/<id>.output`: Move the affected watcher reports into your backup.
-- `scratchpad/`: Move any temporary copies of the discussion into your
-  backup. Ours was called `missed.md`.
+- `scratchpad/`: Move temporary copies of the discussion into your backup.
 - `memory/MEMORY.md` and linked notes: Remove any unwanted references to
   the discussion.
 
