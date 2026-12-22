@@ -94,15 +94,13 @@ already have archive blocks, move them to the new folder first while the crew is
 ## When your advisor stops answering even simple questions
 
 Claude Code can keep blocking your advisor's replies even after you
-change the subject. Restoring the session leaves copies of the discussion
-in other files. If your advisor reads them while catching up, the problem
-can return.
+change the subject. You'll need to restore the session to before the triggering
+conversation occurred. See: [Restore the advisor's session to the last reply before that discussion](https://github.com/mekineer-com/session-survivor/blob/main/totalitarian-survivor.md).
+However, this leaves copies of the discussion in other files. If your advisor
+reads them while catching up, the problem can return.
 
-Stop the watcher and wait until the crew is idle.
-[Restore the advisor's session to the
-last reply before that discussion](https://github.com/mekineer-com/session-survivor/blob/main/totalitarian-survivor.md).
-
-Check these files for copies of the discussion. Back up each file before editing it.
+Stop the watcher and wait until the crew is idle. Check these files for copies
+of the discussion. Back up each file before editing it.
 
 - `CHAT.md`: Remove the shared messages. Don't renumber the rest.
 - `tasks/<id>.output`: Move the affected watcher reports into your backup.
