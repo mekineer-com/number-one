@@ -97,23 +97,15 @@ During a discussion about recovering a lost account, Claude Code started
 blocking our advisor's replies. Even "Are you there?" went unanswered.
 We [restored his session to the last reply before that discussion](https://github.com/mekineer-com/session-survivor/blob/main/totalitarian-survivor.md).
 
-The watcher (`crew.py`) had already sent him a copy of that discussion
-from another agent's session. While catching up, he read the watcher's
-saved report and the same discussion in `CHAT.md`. Claude Code blocked
-his next reply too.
+Stop the watcher and wait until the crew is idle. Back up each file
+before editing it.
 
-Stop the watcher and wait until the crew is idle.
-
-1. To clear the entire backlog, run `python3 crew.py` in your own terminal
-   from the advisor's folder. It prints pending messages and marks them
-   read instead of sending them to the advisor.
-2. Move saved watcher reports and temporary chat copies containing the
-   unwanted exchange to your private backup.
-3. If the team wants the exchange removed from `CHAT.md` too, back up the
-   file, delete those entries and leave the remaining numbers alone.
-
-Talk to your advisor directly first. Once the conversation is back where
-you want it, ask the advisor to watch the crew again.
+- `CHAT.md`: Remove the shared messages. Don't renumber the rest.
+- `tasks/<id>.output`: Move the affected watcher reports into your backup.
+- `scratchpad/`: Move any temporary copies of the discussion into your
+  backup. Ours was called `missed.md`.
+- `memory/MEMORY.md` and linked notes: Remove any unwanted references to
+  the discussion.
 
 ## When Number One wakes
 
