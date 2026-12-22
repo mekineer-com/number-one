@@ -91,6 +91,31 @@ and re-enroll one agent. The path is relative to the project and shared by all
 its agents. Omitting the setting keeps the project's current folder. If you
 already have archive blocks, move them to the new folder first while the crew is idle.
 
+## After restoring an advisor
+
+We [restored our advisor's conversation](https://github.com/mekineer-com/session-survivor/blob/main/totalitarian-survivor.md)
+to an earlier reply. When we asked him to catch up, he read the very
+messages we'd removed. He found them in an old background job's output
+and in the project's `CHAT.md`.
+
+Before asking your advisor to catch up, stop the watcher and check:
+
+- **What's waiting?** The watcher reads the other agents' conversations
+  directly, even if you edited `CHAT.md`. In the advisor's folder, run
+  `python3 crew.py --peek` to see pending messages. If you want to handle
+  **all** of them yourself, run `python3 crew.py` in your own terminal while
+  the crew is idle. It prints the messages once and marks them read.
+- **What was already delivered?** Look at the files the advisor read
+  after restarting. An old job's output or a temporary copy of the chat
+  can still exist even if the watcher has nothing new. Move stale copies
+  to your private backup.
+- **What's shared?** If the team wants to remove an exchange from
+  `CHAT.md`, wait until everyone is idle. Back up the file, remove the
+  complete entries and leave the remaining numbers alone.
+
+Talk to your advisor directly first. Once the conversation is back where
+you want it, ask the advisor to watch the crew again.
+
 ## When Number One wakes
 
 Codex marks each finished turn, so the watcher can skip its progress updates. Claude Code can mark "Started three reviewers" as a finished reply too. While helpers run, the watcher holds those replies. When Claude reports back after the helpers finish, Number One gets only the latest reply, not the backlog. Direct answers to follow-up questions still come through. The watcher only knows about helpers and background jobs started through Claude Code's own tools.
