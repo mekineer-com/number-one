@@ -91,12 +91,16 @@ and re-enroll one agent. The path is relative to the project and shared by all
 its agents. Omitting the setting keeps the project's current folder. If you
 already have archive blocks, move them to the new folder first while the crew is idle.
 
-## After restoring an advisor
+## When your advisor stops answering even simple questions
 
-We [restored our advisor's conversation](https://github.com/mekineer-com/session-survivor/blob/main/totalitarian-survivor.md)
-to an earlier reply. When we asked him to catch up, he read the very
-messages we'd removed. He found them in an old background job's output
-and in the project's `CHAT.md`.
+During a discussion about recovering a lost account, Claude Code started
+blocking our advisor's replies. Even "Are you there?" went unanswered.
+We [restored his session to the last reply before that discussion](https://github.com/mekineer-com/session-survivor/blob/main/totalitarian-survivor.md).
+
+The watcher (`crew.py`) had already sent him a copy of that discussion
+from another agent's session. While catching up, he read the watcher's
+saved report and the same discussion in `CHAT.md`. Claude Code blocked
+his next reply too.
 
 Before asking your advisor to catch up, stop the watcher and check:
 
