@@ -66,10 +66,10 @@ current reply to finish before switching. Leave to stop sharing future turns.
 For a short visit to another project, read the end of its `CHAT.md` without
 switching enrollment.
 
-Start a message with `P:` to keep it and its reply out of `CHAT.md`. Let the
-reply and any background work finish before switching between personal and shared
-messages. An agent can also use `P:` to leave just its reply out. The watcher
-can still see these exchanges.
+Start a message with `P:` to keep it and its direct reply out of `CHAT.md`.
+If an advisor answers later, the advisor must start that reply with `P:` too.
+Otherwise it gets shared like any other update. The watcher can still see
+personal exchanges.
 
 To let the advisor choose where to share, add `"advisor_projects"` to
 `roster.json`, for example `{"AC": "~/apps-codex", "GC": "~/gemini-cli"}`.

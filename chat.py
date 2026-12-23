@@ -80,6 +80,19 @@ def archive(path, number, folder):
         end += BLOCK
 
 
+def clear_interrupted_archives(root):
+    # The project lock excludes other writers. Only remove our two staging files.
+    for folder in root.glob(".crew-archive-*"):
+        if folder.is_symlink() or not folder.is_dir() or folder.stat().st_uid != os.getuid():
+            continue
+        files = list(folder.iterdir())
+        if all(f.name in ("block.part", "retained.part") and not f.is_symlink()
+               and f.is_file() for f in files):
+            for f in files:
+                f.unlink()
+            folder.rmdir()
+
+
 def split_archive(path, end, dest):
     data = path.read_bytes()
     split = next((m.start() for m in re.finditer(rb"^#([1-9][0-9]*) [^:\n]+: ", data, re.M)
@@ -88,13 +101,15 @@ def split_archive(path, end, dest):
         return
     keep_local(path.parent, dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
+    clear_interrupted_archives(path.parent)
     with TemporaryDirectory(prefix=".crew-archive-", dir=path.parent) as staging:
-        tmp = Path(staging) / path.name
+        tmp = Path(staging) / "retained.part"
         tmp.write_bytes(data[split:])
-        block = Path(staging) / dest.name
+        block = Path(staging) / "block.part"
         block.write_bytes(data[:split])
         if not dest.exists() or dest.read_bytes() != data[:split]:
             os.link(block, dest)  # Publish complete bytes without replacing an existing file.
+        block.unlink()  # No staging copy left if killed just after replacing CHAT.md.
         if path.read_bytes() != data:
             raise ValueError(f"{path} changed during archiving; kept both files")
         tmp.replace(path)
@@ -215,14 +230,7 @@ def hook(provider, event):
         personal = chat.get("personal")
         if personal and (personal is True or personal == event.get("prompt_id")):
             if not prompt:
-                # The watcher runs between turns even when the answer is complete.
-                if chat["advisor"] and any(
-                    task.get("type") != "shell" or not re.search(r"(?:^|[\s/])crew\.py\s+--once(?:\s|$)", task.get("command", ""))
-                    for task in event.get("background_tasks") or ()
-                ):
-                    chat["personal"] = True
-                else:
-                    del chat["personal"]
+                del chat["personal"]
             save(state)
             return
         if not prompt and text.startswith("P:"):

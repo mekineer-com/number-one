@@ -131,7 +131,7 @@ class ChatTest(unittest.TestCase):
         git("init", "-q")
         self.run_chat("enroll", str(project), "Builder")
         git("check-ignore", "-q", "_archive/doc-versions/CHAT-1-2000.md")
-        git("check-ignore", "-q", ".crew-archive-abcd/CHAT.md")
+        git("check-ignore", "-q", ".crew-archive-abcd/retained.part")
         self.set_archive_dir("notes/chat history")
         self.run_chat("enroll", str(project), "Builder")
         block = "notes/chat history/CHAT-2001-4000.md"
@@ -142,6 +142,27 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(git("status", "--short"), "")
         (project / "notes/chat history/notes.md").touch()
         self.assertIn("notes.md", git("status", "--short", "-uall"))
+
+    def test_retry_removes_interrupted_staging_only(self):
+        chat = self.enroll("alpha", "Builder")
+        old = "#2000 Reviewer: earlier\n\n"
+        chat.write_text(old + "#2099 Builder: recent\n")
+        archive = chat.parent / "_archive/doc-versions/CHAT-1-2000.md"
+        archive.parent.mkdir(parents=True)
+        stale = chat.parent / ".crew-archive-abc12345"
+        stale.mkdir()
+        (stale / "retained.part").write_text("#2099 Builder: recent\n")
+        (stale / "block.part").write_text(old)
+        os.link(stale / "block.part", archive)
+        unrelated = chat.parent / ".crew-archive-personal"
+        unrelated.mkdir()
+        (unrelated / "CHAT.md").touch()
+        (chat.parent / ".crew-archive-link1234").symlink_to(unrelated)
+        self.stop("Builder", "retry")
+        self.assertFalse(stale.exists())
+        self.assertTrue((unrelated / "CHAT.md").exists())
+        self.assertEqual(archive.read_text(), old)
+        self.assertEqual(chat.read_text(), "#2099 Builder: recent\n\n#2100 Builder: retry\n")
 
     def test_archive_follows_project_not_agent_or_live_roster(self):
         roster = self.root / "roster.json"
@@ -342,18 +363,13 @@ class ChatTest(unittest.TestCase):
         self.stop("Advisor", "now shared")
         self.assertIn("#3 Advisor: now shared", alpha.read_text())
 
-    def test_advisor_private_answer_after_background_work(self):
+    def test_advisor_shares_unrelated_updates_during_private_work(self):
         chat = self.enroll("alpha", "Advisor")
-        watcher = {"id":"w", "type":"shell", "command":"cd ~/crew && python3 -u crew.py --once 2>&1"}
-        for job in ({"id":"s", "type":"subagent"}, {"id":"b", "type":"shell", "command":"make"}):
-            self.hook("Advisor", "UserPromptSubmit", prompt_id="question", prompt="P: secret")
-            self.stop("Advisor", "working", prompt_id="question", background_tasks=[watcher, job])
-            self.stop("Advisor", "still working", prompt_id="update", background_tasks=[watcher, job])
-            self.stop("Advisor", "private answer", prompt_id="done", background_tasks=[watcher])
-        self.assertFalse(chat.exists())
-        self.hook("Advisor", "UserPromptSubmit", prompt_id="short", prompt="P: secret")
-        self.stop("Advisor", "direct answer", prompt_id="short", background_tasks=[watcher])
-        self.stop("Advisor", "public update", prompt_id="watch")
+        jobs = [{"id": "s", "type": "subagent"}]
+        self.hook("Advisor", "UserPromptSubmit", prompt_id="question", prompt="P: secret")
+        self.stop("Advisor", "working", prompt_id="question", background_tasks=jobs)
+        self.stop("Advisor", "public update", prompt_id="watch", background_tasks=jobs)
+        self.stop("Advisor", "P: private answer", prompt_id="done")
         self.assertEqual(chat.read_text(), "#1 Advisor: public update\n")
 
     def test_personal_exchange_does_not_share_or_use_references(self):
