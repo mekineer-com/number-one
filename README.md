@@ -82,9 +82,13 @@ Untagged exchanges stay out of both logs.
 
 Edit the shared file in any text editor while the crew is idle. Keep the message numbers intact.
 At #2100, the first 2,000 numbers move to `_archive/doc-versions/CHAT-1-2000.md` by default.
-At #4100 the next 2,000 move, and so on. The latest 100 stay in `CHAT.md`.
-`unread` points to the archive if you fell behind. Both paths are excluded
-from Git locally.
+At #4100 the next 2,000 move, and so on. Each move leaves the latest 100
+in `CHAT.md`. If you fell behind, the first page of `unread` points to the
+archive. Both paths are excluded from Git locally.
+
+If `unread` says "Archive overdue", the messages are still in `CHAT.md`.
+If an existing archive differs, compare the two before moving the conflicting
+archive aside. The next message retries the move.
 
 To change the folder, set `"chat_archive_dir": "notes/chat"` in `roster.json`
 and re-enroll one agent. The path is relative to the project and shared by all

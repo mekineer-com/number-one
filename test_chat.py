@@ -131,6 +131,7 @@ class ChatTest(unittest.TestCase):
         git("init", "-q")
         self.run_chat("enroll", str(project), "Builder")
         git("check-ignore", "-q", "_archive/doc-versions/CHAT-1-2000.md")
+        git("check-ignore", "-q", ".crew-archive-abcd/CHAT.md")
         self.set_archive_dir("notes/chat history")
         self.run_chat("enroll", str(project), "Builder")
         block = "notes/chat history/CHAT-2001-4000.md"
@@ -201,13 +202,20 @@ class ChatTest(unittest.TestCase):
         chat.write_text("#2000 Reviewer: one\n\n#2099 Builder: two\n")
         self.stop("Reviewer", "three")
         self.assertEqual(archive.read_text(), "already exists")
+        page = self.run_chat("unread", "Builder")
+        self.assertIn("Archive overdue", page)
+        self.assertNotIn("Earlier messages:", page)
+        self.assertIn("#2000 Reviewer: one", page)
+        self.assertIn("Archive overdue", self.run_chat("unread", "Builder"))
+        self.run_chat("enroll", str(chat.parent), "Observer")
         archive.unlink()
         self.stop("Reviewer", "four")
         self.assertEqual(archive.read_text(), "#2000 Reviewer: one\n\n")
         with chat.open("a") as log:
             log.write("\n#4099 Reviewer: five\n")
         self.stop("Reviewer", "six")
-        page = self.run_chat("unread", "Builder")
+        page = self.run_chat("unread", "Observer")
+        self.assertNotIn("Archive overdue", page)
         self.assertIn("CHAT-1-2000.md", page)
         self.assertIn("CHAT-2001-4000.md", page)
         self.assertIn("#4100 Reviewer: six", page)
@@ -333,6 +341,20 @@ class ChatTest(unittest.TestCase):
         roster.write_text(json.dumps(config))
         self.stop("Advisor", "now shared")
         self.assertIn("#3 Advisor: now shared", alpha.read_text())
+
+    def test_advisor_private_answer_after_background_work(self):
+        chat = self.enroll("alpha", "Advisor")
+        watcher = {"id":"w", "type":"shell", "command":"cd ~/crew && python3 -u crew.py --once 2>&1"}
+        for job in ({"id":"s", "type":"subagent"}, {"id":"b", "type":"shell", "command":"make"}):
+            self.hook("Advisor", "UserPromptSubmit", prompt_id="question", prompt="P: secret")
+            self.stop("Advisor", "working", prompt_id="question", background_tasks=[watcher, job])
+            self.stop("Advisor", "still working", prompt_id="update", background_tasks=[watcher, job])
+            self.stop("Advisor", "private answer", prompt_id="done", background_tasks=[watcher])
+        self.assertFalse(chat.exists())
+        self.hook("Advisor", "UserPromptSubmit", prompt_id="short", prompt="P: secret")
+        self.stop("Advisor", "direct answer", prompt_id="short", background_tasks=[watcher])
+        self.stop("Advisor", "public update", prompt_id="watch")
+        self.assertEqual(chat.read_text(), "#1 Advisor: public update\n")
 
     def test_personal_exchange_does_not_share_or_use_references(self):
         chat = self.enroll("alpha", "Observer", "Builder")

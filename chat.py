@@ -88,7 +88,7 @@ def split_archive(path, end, dest):
         return
     keep_local(path.parent, dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=path.parent) as staging:
+    with TemporaryDirectory(prefix=".crew-archive-", dir=path.parent) as staging:
         tmp = Path(staging) / path.name
         tmp.write_bytes(data[split:])
         block = Path(staging) / dest.name
@@ -107,6 +107,7 @@ def catch_up(rows, name, chat):
 
 
 def unread(name):
+    output = []
     with locked_state() as state:
         chat = state["chats"][name]
         root = chat["project"]
@@ -121,23 +122,30 @@ def unread(name):
         own = {name, f"{chat['user']} \u2192 {name}"}
         pending = [i for i, m in enumerate(rows) if int(m[1]) > cursor and m[2] not in own]
         folder = archive_folder(state, root)
-        for end in range((cursor // BLOCK + 1) * BLOCK, state["last"][root] - KEEP + 1, BLOCK):
+        due = state["last"][root] - KEEP
+        first = int(rows[0][1]) if rows else due + 1
+        next_end = ((first - 1) // BLOCK + 1) * BLOCK
+        if next_end <= due:
+            output.append(f"Archive overdue: check {archive_path(folder, next_end)}; messages remain in {path}.")
+        for end in range((cursor // BLOCK + 1) * BLOCK, min(first, due + 1), BLOCK):
             older = archive_path(folder, end)
             if older.exists():
-                print(f"Earlier messages: {older}")
+                output.append(f"Earlier messages: {older}")
         for pos, i in enumerate(pending[:MAX_REFS]):
             stop = rows[i + 1].start() if i + 1 < len(rows) else len(text)
             if pos:
-                print()
-            print(text[rows[i].start():stop].rstrip())
+                output.append("")
+            output.append(text[rows[i].start():stop].rstrip())
         if len(pending) > MAX_REFS:
-            print(f"{len(pending) - MAX_REFS} more; run unread again.")
+            output.append(f"{len(pending) - MAX_REFS} more; run unread again.")
             cursor = int(rows[pending[MAX_REFS - 1]][1])
         elif rows:
             cursor = max(cursor, int(rows[-1][1]))
-        sys.stdout.flush()
         chat["read"] = cursor
         save(state)
+    # A stalled pipe must not hold up the hooks in every project.
+    if output:
+        print("\n".join(output))
 
 
 def claude_reply_ready(chat, event):
@@ -207,7 +215,14 @@ def hook(provider, event):
         personal = chat.get("personal")
         if personal and (personal is True or personal == event.get("prompt_id")):
             if not prompt:
-                del chat["personal"]
+                # The watcher runs between turns even when the answer is complete.
+                if chat["advisor"] and any(
+                    task.get("type") != "shell" or not re.search(r"(?:^|[\s/])crew\.py\s+--once(?:\s|$)", task.get("command", ""))
+                    for task in event.get("background_tasks") or ()
+                ):
+                    chat["personal"] = True
+                else:
+                    del chat["personal"]
             save(state)
             return
         if not prompt and text.startswith("P:"):
@@ -265,7 +280,7 @@ def keep_local(root, archive):
     prefix, filename = result.stdout.splitlines()
     exclude = Path(filename)
     rules = ["/" + glob.escape(prefix) + name for name in
-             ("CHAT.md", "_archive/CHAT*.md", f"{folder}/CHAT-*.md")]
+             ("CHAT.md", ".crew-archive-*/", "_archive/CHAT*.md", f"{folder}/CHAT-*.md")]
     existing = exclude.read_text().splitlines() if exclude.exists() else []
     missing = [rule for rule in rules if rule not in existing]
     if missing:
