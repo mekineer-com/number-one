@@ -99,14 +99,18 @@ conversation occurred. See: [Restore the advisor's session to the last reply bef
 However, this leaves copies of the discussion in other files. If your advisor
 reads them while catching up, the problem can return.
 
-Stop the watcher and wait until the crew is idle. Check these files for copies
-of the discussion. Back up each file before editing it.
+Stop the watcher and wait until the crew is idle. Before resuming the
+advisor's session, check these files for copies of the discussion.
+Back up each file before editing it.
 
 - `CHAT.md`: Remove the shared messages. Don't renumber the rest.
 - `tasks/<id>.output`: Move the affected watcher reports into your backup.
 - `scratchpad/`: Move temporary copies of the discussion into your backup.
 - `memory/MEMORY.md` and linked notes: Remove any unwanted references to
   the discussion.
+
+To mark all waiting messages as read without sending them to the advisor,
+run `python3 crew.py` once in your own terminal from the advisor's folder.
 
 ## When Number One wakes
 
